@@ -51,8 +51,8 @@ export async function authenticateAccount({ role, identifier, password }) {
 
   if (!normalizedIdentifier.includes("@")) {
     const { data, error } = await supabase.rpc("resolve_login_email", {
-      login_identifier: normalizedIdentifier,
-      account_role: role
+      p_login_identifier: normalizedIdentifier,
+      p_account_role: role
     });
     if (error) throw new Error(error.message);
     if (!data) throw new Error("Username or password is incorrect.");
