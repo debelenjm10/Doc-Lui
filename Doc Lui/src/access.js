@@ -1,3 +1,5 @@
+import { supabase } from "./supabase";
+
 const roleKey = "docLuiRole";
 const clientEmailKey = "docLuiClientEmail";
 const authVersionKey = "docLuiAuthVersion";
@@ -27,4 +29,5 @@ export function clearAccess() {
   localStorage.removeItem(roleKey);
   localStorage.removeItem(clientEmailKey);
   localStorage.removeItem(authVersionKey);
+  supabase.auth.signOut();
 }

@@ -99,7 +99,7 @@ function Login() {
         const account = await createAccount({
           role,
           username,
-          email: isClientSignup ? email : "",
+          email,
           password
         });
         writeAccess({ role: account.role, email: account.email });
@@ -169,7 +169,7 @@ function Login() {
                   required
                 />
               </label>
-              {isClientSignup && (
+              {(isClientSignup || isAdminSignup) && (
                 <label className="login-label text-sm font-bold">
                   Email
                   <input
@@ -198,9 +198,9 @@ function Login() {
             </label>
           )}
 
-          {role === "admin" && (
+          {role === "admin" && !isAdminSignup && (
             <label className="login-label text-sm font-bold">
-              Username
+              Username or email
               <input
                 className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                 autoComplete="username"
@@ -252,11 +252,6 @@ function Login() {
           </button>
         )}
 
-        {isAdminSignup && (
-          <p className="login-demo-note mt-4 text-xs leading-5">
-            Your password is stored as a salted hash.
-          </p>
-        )}
       </section>
     </main>
   );

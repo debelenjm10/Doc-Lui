@@ -215,8 +215,8 @@ html.dark .brand strong, html.dark .brand small { color: #4ade80; }
 }
 .login-brand-name { color: #166534; font-size: 20px; font-weight: 900; line-height: 1.1; }
 .login-brand-caption { color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: .18em; }
-.login-title { color: #0f172a; }
-.login-description { color: #64748b; }
+.login-title { color: #0f172a; text-align: center; }
+.login-description { color: #64748b; text-align: center; }
 .login-role-switch { background: #f1f5f9; }
 .login-role-switch button {
   border: 0;

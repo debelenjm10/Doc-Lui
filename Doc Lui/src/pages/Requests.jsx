@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import cat from "../../assets/cat.jpg";
 import dog from "../../assets/dog.jpg";
-import { readAppointments, writeAppointments } from "../appointments";
+import { deleteRemoteAppointment, readAppointments, refreshAppointments, writeAppointments } from "../appointments";
 import { readAccess } from "../access";
 
 function loadRequests() {
@@ -26,6 +26,11 @@ function Requests() {
   const [error, setError] = useState(initialState.error);
   const [search, setSearch] = useState("");
   const [rescheduleTimes, setRescheduleTimes] = useState({});
+  useEffect(() => {
+    refreshAppointments()
+      .then(setAppointments)
+      .catch(saveError => setError(saveError.message));
+  }, []);
   if (!access) return <Navigate to="/login.html" replace />;
   const isAdmin = access.role === "admin";
   const roleAppointments = isAdmin
@@ -56,6 +61,7 @@ function Requests() {
       writeAppointments(next);
       setAppointments(next);
       setError("");
+      deleteRemoteAppointment(id).catch(saveError => setError(saveError.message));
     } catch (saveError) {
       setError(`Unable to delete the appointment: ${saveError.message}`);
     }
