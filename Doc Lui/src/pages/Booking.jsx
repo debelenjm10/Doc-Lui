@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { createAppointmentId, readAppointments, writeAppointments } from "../appointments";
 import { readAccess } from "../access";
 import { fetchServices } from "../services";
@@ -314,7 +314,6 @@ function Booking() {
               >
                 {saved ? "Request saved" : editingId ? "Save changes" : "Request appointment"}
               </button>
-              <Link className="booking-requests-link text-sm font-bold" to="/requests.html">View requests</Link>
             </div>
           </form>
         </section>

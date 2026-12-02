@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import cat from "../../assets/cat.jpg";
 import dog from "../../assets/dog.jpg";
@@ -26,11 +26,22 @@ function Requests() {
   const [error, setError] = useState(initialState.error);
   const [search, setSearch] = useState("");
   const [rescheduleTimes, setRescheduleTimes] = useState({});
+  const [pendingDelete, setPendingDelete] = useState(null);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const deleteDialogRef = useRef(null);
+
   useEffect(() => {
     refreshAppointments()
       .then(setAppointments)
       .catch(saveError => setError(saveError.message));
   }, []);
+
+  useEffect(() => {
+    const dialog = deleteDialogRef.current;
+    if (pendingDelete && dialog && !dialog.open) dialog.showModal();
+  }, [pendingDelete]);
+
   if (!access) return <Navigate to="/login.html" replace />;
   const isAdmin = access.role === "admin";
   const roleAppointments = isAdmin
@@ -53,17 +64,23 @@ function Requests() {
     }
   };
 
-  const deleteAppointment = async id => {
-    if (!isAdmin) return;
-    if (!window.confirm("Delete this appointment?")) return;
+  const deleteAppointment = async () => {
+    if (!isAdmin || !pendingDelete || deleting) return;
+    const id = pendingDelete.id;
     const next = appointments.filter(item => item.id !== id);
+    setDeleting(true);
+    setDeleteError("");
     try {
       const savedAppointments = await writeAppointments(next);
       await deleteRemoteAppointment(id);
       setAppointments(savedAppointments);
       setError("");
+      setPendingDelete(null);
+      deleteDialogRef.current?.close();
     } catch (saveError) {
-      setError(`Unable to delete the appointment: ${saveError.message}`);
+      setDeleteError(`Unable to delete the appointment: ${saveError.message}`);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -190,9 +207,16 @@ function Requests() {
                         <button
                           className="request-delete rounded-lg px-3 py-2 text-xs font-bold"
                           type="button"
-                          onClick={() => deleteAppointment(appointment.id)}
+                          aria-label={`Delete appointment request for ${appointment.petName || "this pet"}`}
+                          title="Delete appointment"
+                          onClick={() => {
+                            setDeleteError("");
+                            setPendingDelete(appointment);
+                          }}
                         >
-                          Delete
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" />
+                          </svg>
                         </button>
                       </div>
                       <div className="mt-3 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
@@ -265,6 +289,56 @@ function Requests() {
           </div>
         )}
       </div>
+      <dialog
+        className="request-delete-dialog"
+        ref={deleteDialogRef}
+        aria-labelledby="request-delete-title"
+        aria-describedby="request-delete-description"
+        onCancel={event => {
+          if (deleting) {
+            event.preventDefault();
+            return;
+          }
+          setPendingDelete(null);
+          setDeleteError("");
+        }}
+        onClose={() => {
+          setPendingDelete(null);
+          setDeleteError("");
+        }}
+      >
+        {pendingDelete && (
+          <div className="request-delete-dialog-content">
+            <h2 id="request-delete-title">Delete appointment request?</h2>
+            <p id="request-delete-description">
+              This will permanently delete the request for {pendingDelete.petName || "this pet"}. This action cannot be undone.
+            </p>
+            {deleteError && <p className="request-delete-dialog-error" role="alert">{deleteError}</p>}
+            <div className="request-delete-dialog-actions">
+              <button
+                className="request-delete-cancel"
+                type="button"
+                disabled={deleting}
+                onClick={() => {
+                  deleteDialogRef.current?.close();
+                  setPendingDelete(null);
+                  setDeleteError("");
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                className="request-delete-confirm"
+                type="button"
+                disabled={deleting}
+                onClick={deleteAppointment}
+              >
+                {deleting ? "Deleting..." : "Delete request"}
+              </button>
+            </div>
+          </div>
+        )}
+      </dialog>
     </main>
   );
 }

@@ -84,14 +84,17 @@ export async function writeAppointments(appointments) {
     ...item,
     id: uuidPattern.test(String(item.id ?? "")) ? item.id : createAppointmentId()
   }));
-  writeLocalAppointments(normalized);
   await syncAppointments(normalized);
+  writeLocalAppointments(normalized);
   return normalized;
 }
 
 export async function syncAppointments(appointments) {
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) return;
+  if (!sessionData.session) {
+    throw new Error("Your session has expired. Log in again before saving appointments.");
+  }
+  if (appointments.length === 0) return;
 
   const user = sessionData.session.user;
   const { data: profile, error: profileError } = await supabase
@@ -115,6 +118,9 @@ export async function syncAppointments(appointments) {
     const clientId = item.clientId
       || (normalizeEmail(item.email) === normalizeEmail(user.email) ? user.id : null);
     if (!isAdmin && clientId !== user.id) return [];
+    if (!clientId) {
+      throw new Error("This appointment is not linked to a client account. Sign in again and retry.");
+    }
 
     const serviceId = item.serviceId
       || serviceIds.get(String(item.service ?? "").trim().toLowerCase());
@@ -142,16 +148,25 @@ export async function syncAppointments(appointments) {
     }];
   });
 
-  if (rows.length === 0) return;
-  const { error } = await supabase
+  if (rows.length === 0) {
+    throw new Error("No appointments from this account could be saved. Check that you are signed in to the correct account.");
+  }
+  const { data, error } = await supabase
     .from("appointments")
-    .upsert(rows, { onConflict: "id" });
+    .upsert(rows, { onConflict: "id" })
+    .select("id");
   if (error) throw new Error(error.message);
+  const savedIds = new Set((data ?? []).map(item => item.id));
+  if (rows.some(item => !savedIds.has(item.id))) {
+    throw new Error("The database did not confirm that all appointments were saved. Check your account permissions and try again.");
+  }
 }
 
 export async function refreshAppointments() {
   const { data: sessionData } = await supabase.auth.getSession();
-  if (!sessionData.session) return readAppointments();
+  if (!sessionData.session) {
+    throw new Error("Your session has expired. Log in again to view saved appointments.");
+  }
 
   const { data, error } = await supabase
     .from("appointments")
