@@ -1,3 +1,7 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
 :root {
   color-scheme: light;
   font-family: Inter, ui-sans-serif, system-ui, sans-serif;
@@ -261,6 +265,7 @@ html.dark .brand strong, html.dark .brand small { color: #4ade80; }
 .login-demo-note { background: #f1f5f9; color: #475569; }
 .login-error { background: #fef2f2; color: #b91c1c; }
 .login-success { background: #f0fdf4; color: #166534; }
+.login-status { background: #eff6ff; color: #1d4ed8; }
 .request-client-message { background: #eff6ff; color: #1d4ed8; }
 .request-accept { background: #dcfce7; color: #166534; }
 .request-accept:hover { background: #bbf7d0; }
@@ -295,6 +300,7 @@ html.dark .login-mode-toggle { color: #4ade80; }
 html.dark .login-demo-note { background: #1e293b; color: #cbd5e1; }
 html.dark .login-error { background: #450a0a; color: #fecaca; }
 html.dark .login-success { background: #052e16; color: #bbf7d0; }
+html.dark .login-status { background: #172554; color: #bfdbfe; }
 html.dark .request-client-message { background: #172554; color: #bfdbfe; }
 html.dark .request-accept { background: #052e16; color: #bbf7d0; }
 html.dark .request-accept:hover { background: #14532d; }

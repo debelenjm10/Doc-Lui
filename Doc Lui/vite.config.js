@@ -10,6 +10,13 @@ export default defineConfig({
   plugins: [react()],
   build: {
     rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, "/");
+          if (normalizedId.includes("/node_modules/@supabase/")) return "supabase-vendor";
+          if (normalizedId.includes("/node_modules/")) return "vendor";
+        }
+      },
       input: {
         home: resolve(__dirname, "index.html"),
         services: resolve(__dirname, "services.html"),
@@ -17,6 +24,7 @@ export default defineConfig({
         requests: resolve(__dirname, "requests.html"),
         contact: resolve(__dirname, "contact.html"),
         login: resolve(__dirname, "login.html"),
+        resetPassword: resolve(__dirname, "reset-password.html"),
       },
     },
   },

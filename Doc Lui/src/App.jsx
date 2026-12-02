@@ -9,6 +9,7 @@ import Contact from "./pages/Contact";
 import Requests from "./pages/Requests";
 import Services from "./pages/Services";
 import Login from "./pages/Login";
+import ResetPassword from "./pages/ResetPassword";
 import PageSkeleton from "./components/PageSkeleton";
 import { readAccess } from "./access";
 import logo from "../assets/logo.jpg";
@@ -56,6 +57,7 @@ function App() {
         <Route path="/requests.html" element={<Requests />} />
         <Route path="/contact.html" element={<ClientPortal><Contact /></ClientPortal>} />
         <Route path="/login.html" element={<Login />} />
+        <Route path="/reset-password.html" element={<ResetPassword />} />
         <Route path="*" element={<PortalLanding />} />
       </Routes>
       <Footer />

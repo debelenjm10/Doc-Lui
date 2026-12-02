@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import logo from "../../assets/logo.jpg";
 import { writeAccess } from "../access";
-import { authenticateAccount, createAccount } from "../accounts";
+import { authenticateAccount, createAccount, requestPasswordReset } from "../accounts";
 
 function PasswordField({ id, label, value, onChange, visible, onToggle, autoComplete }) {
   return (
@@ -40,6 +40,7 @@ function PasswordField({ id, label, value, onChange, visible, onToggle, autoComp
 function Login() {
   const [role, setRole] = useState("client");
   const [mode, setMode] = useState("login");
+  const [recoveryMode, setRecoveryMode] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -50,8 +51,10 @@ function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const password = role === "admin" ? adminPassword : clientPassword;
   const setPassword = role === "admin" ? setAdminPassword : setClientPassword;
@@ -59,10 +62,13 @@ function Login() {
   const setConfirmPassword = role === "admin" ? setAdminConfirmPassword : setClientConfirmPassword;
   const isClientSignup = role === "client" && mode === "signup";
   const isSignup = isClientSignup;
+  const isRecovery = mode === "login" && recoveryMode;
+  const passwordUpdated = searchParams.get("password") === "updated";
 
   const selectRole = nextRole => {
     setRole(nextRole);
     setMode("login");
+    setRecoveryMode(false);
     setClientPassword("");
     setAdminPassword("");
     setClientConfirmPassword("");
@@ -70,11 +76,13 @@ function Login() {
     setShowPassword(false);
     setShowConfirmPassword(false);
     setError("");
+    setStatus("");
   };
 
   const toggleSignupMode = () => {
     if (role !== "client") return;
     setMode(current => current === "signup" ? "login" : "signup");
+    setRecoveryMode(false);
     setClientPassword("");
     setAdminPassword("");
     setClientConfirmPassword("");
@@ -82,6 +90,14 @@ function Login() {
     setShowPassword(false);
     setShowConfirmPassword(false);
     setError("");
+    setStatus("");
+  };
+
+  const toggleRecoveryMode = () => {
+    setRecoveryMode(current => !current);
+    setMode("login");
+    setError("");
+    setStatus("");
   };
 
   const submit = async event => {
@@ -95,6 +111,12 @@ function Login() {
 
     setBusy(true);
     try {
+      if (isRecovery) {
+        await requestPasswordReset(role === "client" ? identifier : username, role);
+        setStatus("If an account matches those details, a password reset email will be sent.");
+        return;
+      }
+
       if (isSignup) {
         const account = await createAccount({
           role,
@@ -102,6 +124,17 @@ function Login() {
           email,
           password
         });
+        if (account.requiresEmailConfirmation) {
+          setMode("login");
+          setRecoveryMode(false);
+          setIdentifier(account.email);
+          setUsername("");
+          setEmail("");
+          setClientPassword("");
+          setClientConfirmPassword("");
+          setStatus("Account created. Check your email for a confirmation link, then log in.");
+          return;
+        }
         writeAccess({ role: account.role, email: account.email });
         navigate(account.role === "admin" ? "/requests.html" : "/index.html");
         return;
@@ -116,6 +149,7 @@ function Login() {
       navigate(account.role === "admin" ? "/requests.html" : "/index.html");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to complete sign in.");
+      setStatus("");
     } finally {
       setBusy(false);
     }
@@ -156,6 +190,16 @@ function Login() {
             {error}
           </p>
         )}
+        {status && (
+          <p className="login-success mt-4 rounded-lg px-3 py-2 text-sm" role="status">
+            {status}
+          </p>
+        )}
+        {!status && passwordUpdated && (
+          <p className="login-success mt-4 rounded-lg px-3 py-2 text-sm" role="status">
+            Your password was updated. Log in with your new password.
+          </p>
+        )}
         <form className="login-form mt-5 grid gap-4" onSubmit={submit}>
           {isSignup && (
             <>
@@ -185,9 +229,9 @@ function Login() {
             </>
           )}
 
-          {role === "client" && !isClientSignup && (
+          {role === "client" && mode === "login" && (
             <label className="login-label text-sm font-bold">
-              Username or email
+              {isRecovery ? "Email or username" : "Username or email"}
               <input
                 className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                 autoComplete="username"
@@ -198,9 +242,9 @@ function Login() {
             </label>
           )}
 
-          {role === "admin" && (
+          {role === "admin" && mode === "login" && (
             <label className="login-label text-sm font-bold">
-              Username or email
+              {isRecovery ? "Email or username" : "Username or email"}
               <input
                 className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                 autoComplete="username"
@@ -211,15 +255,17 @@ function Login() {
             </label>
           )}
 
-          <PasswordField
-            id="login-password"
-            label="Password"
-            value={password}
-            onChange={event => setPassword(event.target.value)}
-            visible={showPassword}
-            onToggle={() => setShowPassword(current => !current)}
-            autoComplete={isSignup ? "new-password" : "current-password"}
-          />
+          {!isRecovery && (
+            <PasswordField
+              id="login-password"
+              label="Password"
+              value={password}
+              onChange={event => setPassword(event.target.value)}
+              visible={showPassword}
+              onToggle={() => setShowPassword(current => !current)}
+              autoComplete={isSignup ? "new-password" : "current-password"}
+            />
+          )}
 
           {isSignup && (
             <PasswordField
@@ -236,19 +282,28 @@ function Login() {
           <button className="login-submit rounded-lg px-4 py-3 text-sm font-bold" type="submit" disabled={busy}>
             {busy
               ? "Please wait..."
-              : isSignup
-                ? "Create client account"
-                : "Log in"}
+              : isRecovery
+                ? "Send reset link"
+                : isSignup
+                    ? "Create client account"
+                    : "Log in"}
           </button>
         </form>
 
-        {role === "client" && (
-          <button className="login-mode-toggle mt-4 text-sm font-bold" type="button" onClick={toggleSignupMode}>
-            {mode === "signup"
-              ? "Already have an account? Log in"
-              : "New client? Create an account"}
-          </button>
-        )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          {mode === "login" && (
+            <button className="login-mode-toggle text-sm font-bold" type="button" onClick={toggleRecoveryMode}>
+              {isRecovery ? "Back to login" : "Forgot password?"}
+            </button>
+          )}
+          {role === "client" && !isRecovery && (
+            <button className="login-mode-toggle text-sm font-bold" type="button" onClick={toggleSignupMode}>
+              {mode === "signup"
+                ? "Already have an account? Log in"
+                : "New client? Create an account"}
+            </button>
+          )}
+        </div>
 
       </section>
     </main>

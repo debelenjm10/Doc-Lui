@@ -26,8 +26,12 @@ export function writeAccess({ role, email = "" }) {
 }
 
 export function clearAccess() {
+  clearStoredAccess();
+  supabase.auth.signOut();
+}
+
+export function clearStoredAccess() {
   localStorage.removeItem(roleKey);
   localStorage.removeItem(clientEmailKey);
   localStorage.removeItem(authVersionKey);
-  supabase.auth.signOut();
 }
