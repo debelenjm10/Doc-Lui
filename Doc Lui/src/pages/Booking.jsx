@@ -1,18 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import consultation from "../../assets/consultation.jpg";
-import surgery from "../../assets/surgery.jpg";
-import grooming from "../../assets/pet-grooming.jpg";
-import ultrasound from "../../assets/ultrasound.jpg";
 import { createAppointmentId, readAppointments, writeAppointments } from "../appointments";
 import { readAccess } from "../access";
-
-const services = [
-  { title: "Major and minor surgeries", image: surgery, alt: "Major and minor veterinary surgery" },
-  { title: "Pet grooming and pet boarding", image: grooming, alt: "Pet grooming and boarding" },
-  { title: "Check-ups and consultation", image: consultation, alt: "Pet check-up and consultation" },
-  { title: "Laboratory, blood test, and ultrasound", image: ultrasound, alt: "Veterinary laboratory and ultrasound" }
-];
+import { fetchServices } from "../services";
 
 const emptyForm = {
   ownerName: "",
@@ -21,6 +11,7 @@ const emptyForm = {
   petName: "",
   petType: "",
   service: "",
+  serviceId: "",
   appointmentDate: "",
   appointmentTime: "9:00 AM",
   notes: ""
@@ -30,21 +21,27 @@ function loadBookingState(editingId, selectedService, access) {
   try {
     const appointments = readAppointments();
     const existing = editingId ? appointments.find(item => item.id === editingId) : null;
+    const form = existing
+      ? { ...emptyForm, ...existing }
+      : {
+        ...emptyForm,
+        email: access?.role === "client" ? access.email : "",
+        service: selectedService
+      };
+
+    for (const field of Object.keys(emptyForm)) {
+      form[field] = form[field] == null ? emptyForm[field] : String(form[field]);
+    }
+
     return {
       appointments,
-      form: existing
-        ? { ...emptyForm, ...existing }
-        : {
-          ...emptyForm,
-          email: access?.role === "client" ? access.email : "",
-          service: services.some(item => item.title === selectedService) ? selectedService : ""
-        },
+      form,
       error: ""
     };
   } catch (error) {
     return {
       appointments: [],
-      form: { ...emptyForm, service: services.some(item => item.title === selectedService) ? selectedService : "" },
+      form: { ...emptyForm, service: selectedService },
       error: `Unable to load saved appointments: ${error.message}`
     };
   }
@@ -57,15 +54,21 @@ function todayString() {
 }
 
 function RequiredMarker({ value }) {
-  return value.trim() ? null : <span className="required-marker" aria-hidden="true">*</span>;
+  return String(value ?? "").trim()
+    ? null
+    : <span className="required-marker" aria-hidden="true">*</span>;
 }
 
 function PhoneRequiredMarker({ value }) {
-  return /^09\d{9}$/.test(value) ? null : <span className="required-marker" aria-hidden="true">*</span>;
+  return /^09\d{9}$/.test(String(value ?? ""))
+    ? null
+    : <span className="required-marker" aria-hidden="true">*</span>;
 }
 
 function NotesRequiredMarker({ value }) {
-  return value.trim().length >= 10 ? null : <span className="required-marker" aria-hidden="true">*</span>;
+  return String(value ?? "").trim().length >= 10
+    ? null
+    : <span className="required-marker" aria-hidden="true">*</span>;
 }
 
 function Booking() {
@@ -80,7 +83,26 @@ function Booking() {
   const [storageError, setStorageError] = useState(initialState.error);
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState(false);
-  const selectedService = services.find(item => item.title === form.service) ?? services[2];
+  const [services, setServices] = useState([]);
+  const selectedService = services.find(item =>
+    item.id === form.serviceId || item.title === form.service
+  ) ?? services[0];
+
+  useEffect(() => {
+    fetchServices()
+      .then(items => {
+        setServices(items);
+        setForm(current => {
+          const service = items.find(item =>
+            item.id === current.serviceId || item.title === current.service
+          );
+          return service
+            ? { ...current, serviceId: service.id, service: service.title }
+            : current;
+        });
+      })
+      .catch(error => setStorageError(`Unable to load services: ${error.message}`));
+  }, []);
 
   useEffect(() => {
     if (!saved) return undefined;
@@ -94,7 +116,7 @@ function Booking() {
     setFormError("");
   };
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault();
     if (!/^09\d{9}$/.test(form.phone)) {
       setFormError("Enter exactly 11 digits starting with 09.");
@@ -106,23 +128,29 @@ function Booking() {
       event.currentTarget.elements.notes.focus();
       return;
     }
-
-    const id = editingId || createAppointmentId();
-    const previous = appointments.find(item => item.id === id);
-    const record = {
-      ...form,
-      email: form.email.trim().toLowerCase(),
-      id,
-      status: previous?.status || "Pending",
-      createdAt: previous?.createdAt || new Date().toISOString()
-    };
-    const updatedAppointments = editingId
-      ? appointments.map(item => item.id === id ? record : item)
-      : [...appointments, record];
+    if (!selectedService) {
+      setFormError("Choose an available service.");
+      return;
+    }
 
     try {
-      writeAppointments(updatedAppointments);
-      setAppointments(updatedAppointments);
+      const id = editingId || createAppointmentId();
+      const previous = appointments.find(item => item.id === id);
+      const record = {
+        ...form,
+        service: selectedService.title,
+        serviceId: selectedService.id,
+        email: form.email.trim().toLowerCase(),
+        id,
+        status: previous?.status || "Pending",
+        createdAt: previous?.createdAt || new Date().toISOString()
+      };
+      const updatedAppointments = editingId
+        ? appointments.map(item => item.id === id ? record : item)
+        : [...appointments, record];
+
+      const savedAppointments = await writeAppointments(updatedAppointments);
+      setAppointments(savedAppointments);
       setStorageError("");
       setSaved(true);
     } catch (error) {
@@ -138,8 +166,8 @@ function Booking() {
         <aside className="relative hidden min-h-[560px] overflow-hidden lg:block">
           <img
             className="absolute inset-0 h-full w-full object-cover"
-            src={selectedService.image}
-            alt={selectedService.alt}
+            src={selectedService?.image}
+            alt={selectedService?.title ?? "Veterinary service"}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-green-950/90 via-green-950/20 to-transparent" />
           <div className="absolute bottom-0 p-8 text-white">
@@ -227,9 +255,25 @@ function Booking() {
             </label>
             <label className="text-sm font-bold">
               Service <RequiredMarker value={form.service} />
-              <select className={inputClass} name="service" value={form.service} onChange={updateField} required>
+              <select
+                className={inputClass}
+                name="serviceId"
+                value={form.serviceId}
+                onChange={event => {
+                  const service = services.find(item => item.id === event.target.value);
+                  setForm(current => ({
+                    ...current,
+                    serviceId: event.target.value,
+                    service: service?.title ?? ""
+                  }));
+                  setFormError("");
+                }}
+                required
+              >
                 <option value="" disabled>Select a service</option>
-                {services.map(service => <option key={service.title}>{service.title}</option>)}
+                {services.map(service => (
+                  <option key={service.id} value={service.id}>{service.title}</option>
+                ))}
               </select>
             </label>
 

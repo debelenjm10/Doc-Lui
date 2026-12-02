@@ -58,8 +58,7 @@ function Login() {
   const confirmPassword = role === "admin" ? adminConfirmPassword : clientConfirmPassword;
   const setConfirmPassword = role === "admin" ? setAdminConfirmPassword : setClientConfirmPassword;
   const isClientSignup = role === "client" && mode === "signup";
-  const isAdminSignup = role === "admin" && mode === "signup";
-  const isSignup = isClientSignup || isAdminSignup;
+  const isSignup = isClientSignup;
 
   const selectRole = nextRole => {
     setRole(nextRole);
@@ -74,6 +73,7 @@ function Login() {
   };
 
   const toggleSignupMode = () => {
+    if (role !== "client") return;
     setMode(current => current === "signup" ? "login" : "signup");
     setClientPassword("");
     setAdminPassword("");
@@ -169,7 +169,7 @@ function Login() {
                   required
                 />
               </label>
-              {(isClientSignup || isAdminSignup) && (
+              {isClientSignup && (
                 <label className="login-label text-sm font-bold">
                   Email
                   <input
@@ -198,7 +198,7 @@ function Login() {
             </label>
           )}
 
-          {role === "admin" && !isAdminSignup && (
+          {role === "admin" && (
             <label className="login-label text-sm font-bold">
               Username or email
               <input
@@ -237,18 +237,16 @@ function Login() {
             {busy
               ? "Please wait..."
               : isSignup
-                ? isAdminSignup ? "Create admin account" : "Create client account"
+                ? "Create client account"
                 : "Log in"}
           </button>
         </form>
 
-        {(role === "client" || role === "admin") && (
+        {role === "client" && (
           <button className="login-mode-toggle mt-4 text-sm font-bold" type="button" onClick={toggleSignupMode}>
             {mode === "signup"
               ? "Already have an account? Log in"
-              : role === "admin"
-                ? "New admin? Create an account"
-                : "New client? Create an account"}
+              : "New client? Create an account"}
           </button>
         )}
 

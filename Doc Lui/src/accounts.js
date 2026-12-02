@@ -18,8 +18,8 @@ function normalize(value) {
 }
 
 export async function createAccount({ role, username, email = "", password }) {
-  if (role !== "client" && role !== "admin") {
-    throw new Error("Choose a valid account type.");
+  if (role !== "client") {
+    throw new Error("Admin accounts are managed by the clinic owner.");
   }
 
   const cleanUsername = username.trim();
@@ -36,7 +36,7 @@ export async function createAccount({ role, username, email = "", password }) {
     email: normalizedEmail,
     password,
     options: {
-      data: { role, username: cleanUsername }
+      data: { role: "client", username: cleanUsername }
     }
   });
   if (error) throw new Error(error.message);
@@ -65,15 +65,24 @@ export async function authenticateAccount({ role, identifier, password }) {
   });
   if (error) throw new Error("Username or password is incorrect.");
 
-  const accountRole = data.user?.user_metadata?.role;
-  if (accountRole !== role) {
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role, username")
+    .eq("id", data.user.id)
+    .maybeSingle();
+  if (profileError) {
+    await supabase.auth.signOut();
+    throw new Error(profileError.message);
+  }
+
+  if (!profile || profile.role !== role) {
     await supabase.auth.signOut();
     throw new Error("Username or password is incorrect.");
   }
 
   return {
-    role: accountRole,
-    username: data.user.user_metadata.username ?? "",
+    role: profile.role,
+    username: profile.username ?? "",
     email: normalize(data.user.email ?? "")
   };
 }

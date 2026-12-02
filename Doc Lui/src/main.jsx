@@ -5,7 +5,9 @@ import App from "./App";
 import "./styles.css";
 import { migrateLocalAppointments } from "./appointments";
 
-migrateLocalAppointments().catch(() => {});
+migrateLocalAppointments().catch(error => {
+  console.error("Unable to migrate locally saved appointments:", error);
+});
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

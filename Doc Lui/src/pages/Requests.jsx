@@ -42,26 +42,26 @@ function Requests() {
       .includes(search.toLowerCase())
   );
 
-  const updateAppointment = (id, changes) => {
+  const updateAppointment = async (id, changes) => {
     const next = appointments.map(item => item.id === id ? { ...item, ...changes } : item);
     try {
-      writeAppointments(next);
-      setAppointments(next);
+      const savedAppointments = await writeAppointments(next);
+      setAppointments(savedAppointments);
       setError("");
     } catch (saveError) {
       setError(`Unable to update the appointment: ${saveError.message}`);
     }
   };
 
-  const deleteAppointment = id => {
+  const deleteAppointment = async id => {
     if (!isAdmin) return;
     if (!window.confirm("Delete this appointment?")) return;
     const next = appointments.filter(item => item.id !== id);
     try {
-      writeAppointments(next);
-      setAppointments(next);
+      const savedAppointments = await writeAppointments(next);
+      await deleteRemoteAppointment(id);
+      setAppointments(savedAppointments);
       setError("");
-      deleteRemoteAppointment(id).catch(saveError => setError(saveError.message));
     } catch (saveError) {
       setError(`Unable to delete the appointment: ${saveError.message}`);
     }

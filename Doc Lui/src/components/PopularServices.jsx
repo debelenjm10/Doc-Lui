@@ -1,23 +1,26 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ServiceCard from "./ServiceCard";
-import consultation from "../../assets/consultation.jpg";
-import grooming from "../../assets/pet-grooming.jpg";
-
-const services = [
-  {
-    title: "Check-ups and consultation",
-    summary: "Physical examinations, health assessments, and personalized veterinary advice.",
-    image: consultation
-  },
-  {
-    title: "Pet grooming",
-    summary: "Professional bathing, grooming, nail care, and coat maintenance.",
-    image: grooming
-  }
-];
+import { fetchServices } from "../services";
 
 function PopularServices() {
+  const [availableServices, setAvailableServices] = useState([]);
+  const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
+
+  useEffect(() => {
+    fetchServices()
+      .then(items => {
+        const popular = items.filter(item =>
+          item.title.toLowerCase().includes("consult")
+          || item.title.toLowerCase().includes("groom")
+        );
+        setAvailableServices((popular.length >= 2 ? popular : items).slice(0, 2).map(item => ({
+          ...item,
+          summary: item.description
+        })));
+      })
+      .catch(loadError => setError(loadError.message));
+  }, []);
 
   return (
     <>
@@ -27,13 +30,14 @@ function PopularServices() {
           <h2>Popular services</h2>
         </div>
         <div className="services-grid">
-          {services.map(service => (
+          {availableServices.map(service => (
             <ServiceCard
-              key={service.title}
+              key={service.id ?? service.title}
               {...service}
               onSelect={() => setSelected(service)}
             />
           ))}
+          {error && <p role="alert">{`Unable to load services: ${error}`}</p>}
         </div>
       </section>
 
