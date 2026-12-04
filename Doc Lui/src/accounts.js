@@ -42,6 +42,129 @@ function authErrorMessage(error) {
   return message || "Unable to complete the account request.";
 }
 
+function profileSchemaErrorMessage(error) {
+  const message = String(error?.message ?? "");
+  if (
+    error?.code === "42703"
+    || /profiles\.address.*does not exist|could not find .*address.*profiles/i.test(message)
+  ) {
+    return "The Supabase profiles table is missing its address column. Run supabase-profile-settings.sql in the Supabase SQL Editor.";
+  }
+  return message || "Unable to read or save your profile.";
+}
+
+export async function fetchAccountProfile() {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(authErrorMessage(authError));
+  if (!authData.user) throw new Error("Log in to view your profile settings.");
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("username, phone, address")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+  if (error) throw new Error(profileSchemaErrorMessage(error));
+  if (!data) throw new Error("Your profile could not be found.");
+
+  return {
+    userId: authData.user.id,
+    username: data.username || authData.user.user_metadata?.username || "",
+    email: normalize(authData.user.email ?? ""),
+    phone: data.phone ?? "",
+    address: data.address ?? ""
+  };
+}
+
+export async function fetchBookingContactInfo() {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(authErrorMessage(authError));
+  if (!authData.user) throw new Error("Log in to load your booking contact details.");
+
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("username, phone")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) throw new Error("Your profile could not be found.");
+
+  return {
+    username: data.username || authData.user.user_metadata?.username || "",
+    phone: data.phone ?? "",
+    email: normalize(authData.user.email ?? "")
+  };
+}
+
+export async function saveAccountProfile({ username, email, phone, address, currentPassword, password }) {
+  const cleanUsername = String(username ?? "").trim();
+  const normalizedEmail = normalize(email);
+  const cleanPhone = String(phone ?? "").trim();
+  const cleanAddress = String(address ?? "").trim();
+  const cleanCurrentPassword = String(currentPassword ?? "");
+  const cleanPassword = String(password ?? "");
+
+  if (!cleanUsername) throw new Error("Enter a username.");
+  if (!normalizedEmail || !normalizedEmail.includes("@")) {
+    throw new Error("Enter a valid email address.");
+  }
+  if (cleanPassword && cleanPassword.length < 8) {
+    throw new Error("Your new password must have at least 8 characters.");
+  }
+  if (cleanPassword && !cleanCurrentPassword) {
+    throw new Error("Enter your current password to change it.");
+  }
+
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(authErrorMessage(authError));
+  if (!authData.user) throw new Error("Log in again before saving your profile.");
+
+  if (cleanPassword) {
+    const { data: verifiedAuth, error: verificationError } = await supabase.auth.signInWithPassword({
+      email: authData.user.email ?? "",
+      password: cleanCurrentPassword
+    });
+    if (verificationError) throw new Error(authErrorMessage(verificationError));
+    if (verifiedAuth.user?.id !== authData.user.id) throw new Error("Your current password is incorrect.");
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .update({
+      username: cleanUsername,
+      normalized_username: normalize(cleanUsername),
+      phone: cleanPhone,
+      address: cleanAddress,
+      updated_at: new Date().toISOString()
+    })
+    .eq("id", authData.user.id)
+    .select("id")
+    .maybeSingle();
+  if (profileError) throw new Error(profileSchemaErrorMessage(profileError));
+  if (!profile) throw new Error("Your profile could not be updated.");
+
+  const authChanges = {};
+  if (normalizedEmail !== normalize(authData.user.email ?? "")) authChanges.email = normalizedEmail;
+  if (cleanPassword) authChanges.password = cleanPassword;
+
+  let updatedUser = authData.user;
+  if (Object.keys(authChanges).length > 0) {
+    const { data, error } = await supabase.auth.updateUser(authChanges);
+    if (error) {
+      throw new Error(`Your username, phone, and address were saved, but the account email or password could not be updated: ${authErrorMessage(error)}`);
+    }
+    if (!data.user) {
+      throw new Error("Your username, phone, and address were saved, but Supabase did not return the updated account.");
+    }
+    updatedUser = data.user;
+  }
+
+  return {
+    userId: updatedUser.id,
+    email: normalize(updatedUser.email ?? authData.user.email ?? ""),
+    passwordChanged: Boolean(cleanPassword)
+  };
+}
+
 export async function createAccount({ role, username, email = "", password }) {
   if (role !== "client") {
     throw new Error("Admin accounts are managed by the clinic owner.");
@@ -60,7 +183,7 @@ export async function createAccount({ role, username, email = "", password }) {
     email: normalizedEmail,
     password,
     options: {
-      data: { role: "client", username: cleanUsername }
+      data: { role: "client", username: cleanUsername, display_name: cleanUsername }
     }
   });
   if (error) throw new Error(authErrorMessage(error));
@@ -70,6 +193,7 @@ export async function createAccount({ role, username, email = "", password }) {
     role,
     username: cleanUsername,
     email: normalizedEmail,
+    userId: data.user.id,
     requiresEmailConfirmation: !data.session
   };
 }
@@ -117,25 +241,17 @@ export async function completePasswordReset(password) {
   }
 }
 
-export async function authenticateAccount({ role, identifier, password }) {
-  const normalizedIdentifier = normalize(identifier);
-  let signInEmail = normalizedIdentifier;
-
-  if (!normalizedIdentifier.includes("@")) {
-    const { data, error } = await supabase.rpc("resolve_login_email", {
-      p_login_identifier: normalizedIdentifier,
-      p_account_role: role
-    });
-    if (error) throw new Error(error.message);
-    if (!data) throw new Error("Username or password is incorrect.");
-    signInEmail = data;
+export async function authenticateAccount({ role, email, password }) {
+  const normalizedEmail = normalize(String(email ?? ""));
+  if (!normalizedEmail || !normalizedEmail.includes("@")) {
+    throw new Error("Enter the email address registered to your account.");
   }
 
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: signInEmail,
+    email: normalizedEmail,
     password
   });
-  if (error) throw new Error("Username or password is incorrect.");
+  if (error) throw new Error("Email or password is incorrect.");
 
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
@@ -149,12 +265,13 @@ export async function authenticateAccount({ role, identifier, password }) {
 
   if (!profile || profile.role !== role) {
     await supabase.auth.signOut();
-    throw new Error("Username or password is incorrect.");
+    throw new Error("Email or password is incorrect.");
   }
 
   return {
     role: profile.role,
     username: profile.username ?? "",
-    email: normalize(data.user.email ?? "")
+    email: normalize(data.user.email ?? ""),
+    userId: data.user.id
   };
 }

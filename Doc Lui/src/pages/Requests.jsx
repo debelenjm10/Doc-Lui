@@ -24,7 +24,6 @@ function Requests() {
   const [initialState] = useState(loadRequests);
   const [appointments, setAppointments] = useState(initialState.appointments);
   const [error, setError] = useState(initialState.error);
-  const [search, setSearch] = useState("");
   const [rescheduleTimes, setRescheduleTimes] = useState({});
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteError, setDeleteError] = useState("");
@@ -46,12 +45,11 @@ function Requests() {
   const isAdmin = access.role === "admin";
   const roleAppointments = isAdmin
     ? appointments
-    : appointments.filter(item => String(item.email ?? "").trim().toLowerCase() === access.email);
-  const visibleAppointments = roleAppointments.filter(item =>
-    `${item.ownerName ?? ""} ${item.petName ?? ""} ${item.petType ?? ""} ${item.service ?? ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+    : appointments.filter(item =>
+      (access.userId && item.clientId === access.userId)
+      || String(item.email ?? "").trim().toLowerCase() === access.email
+    );
+  const visibleAppointments = roleAppointments;
 
   const updateAppointment = async (id, changes) => {
     const next = appointments.map(item => item.id === id ? { ...item, ...changes } : item);
@@ -125,13 +123,6 @@ function Requests() {
             {isAdmin ? "Appointment requests" : "My appointment requests"}
           </h1>
         </div>
-        <input
-          className="requests-search w-full rounded-xl border px-4 py-2.5 text-sm outline-none focus:border-green-500 sm:w-64"
-          placeholder="Search pet, owner, service"
-          value={search}
-          onChange={event => setSearch(event.target.value)}
-          aria-label="Search appointments"
-        />
       </div>
 
       {error && <p className="requests-error mt-5 rounded-xl px-4 py-3 text-sm font-bold" role="alert">{error}</p>}
@@ -277,14 +268,12 @@ function Requests() {
         {visibleAppointments.length === 0 && !error && (
           <div className="requests-empty rounded-2xl border border-dashed p-8 text-center md:col-span-2">
             <p className="requests-empty-title font-bold">
-              {roleAppointments.length ? "No matching appointments" : "No appointments yet"}
+              No appointments yet
             </p>
             <p className="requests-empty-message mt-1 text-sm">
-              {roleAppointments.length
-                ? "Try a different search."
-                : isAdmin
-                  ? "Client booking requests will appear here."
-                  : "Book a visit with this email address to see your requests here."}
+              {isAdmin
+                ? "Client booking requests will appear here."
+                : "Book a visit with this email address to see your requests here."}
             </p>
           </div>
         )}

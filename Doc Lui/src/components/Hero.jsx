@@ -26,7 +26,7 @@ function Hero() {
   };
 
   return (
-    <section className="hero-section">
+    <section className="hero-section" id="home">
       <div className="hero-copy">
         <span className="eyebrow">Compassionate care for every companion</span>
         <h1>Healthy pets.<br /><span>Happy families.</span></h1>

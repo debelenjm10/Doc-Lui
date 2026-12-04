@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import logo from "../../assets/logo.jpg";
 import { writeAccess } from "../access";
@@ -7,7 +7,9 @@ import { authenticateAccount, createAccount, requestPasswordReset } from "../acc
 function PasswordField({ id, label, value, onChange, visible, onToggle, autoComplete }) {
   return (
     <div className="login-password-field">
-      <label className="login-label text-sm font-bold" htmlFor={id}>{label}</label>
+      <label className="login-label text-sm font-bold" htmlFor={id}>
+        {label}
+      </label>
       <span className="login-password-control">
         <input
           id={id}
@@ -37,13 +39,14 @@ function PasswordField({ id, label, value, onChange, visible, onToggle, autoComp
   );
 }
 
-function Login() {
+function Login({ modal = false, open = false, onClose = () => {}, onAuthenticated = () => {} }) {
   const [role, setRole] = useState("client");
   const [mode, setMode] = useState("login");
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
   const [clientPassword, setClientPassword] = useState("");
   const [adminPassword, setAdminPassword] = useState("");
   const [clientConfirmPassword, setClientConfirmPassword] = useState("");
@@ -55,6 +58,7 @@ function Login() {
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const dialogRef = useRef(null);
 
   const password = role === "admin" ? adminPassword : clientPassword;
   const setPassword = role === "admin" ? setAdminPassword : setClientPassword;
@@ -65,12 +69,21 @@ function Login() {
   const isRecovery = mode === "login" && recoveryMode;
   const passwordUpdated = searchParams.get("password") === "updated";
 
+  useEffect(() => {
+    if (!modal) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [modal, open]);
+
   const selectRole = nextRole => {
     setRole(nextRole);
     setMode("login");
     setRecoveryMode(false);
     setClientPassword("");
     setAdminPassword("");
+    setAdminEmail("");
     setClientConfirmPassword("");
     setAdminConfirmPassword("");
     setShowPassword(false);
@@ -98,6 +111,17 @@ function Login() {
     setMode("login");
     setError("");
     setStatus("");
+  };
+
+  const finishAuthentication = account => {
+    writeAccess({ role: account.role, email: account.email, userId: account.userId });
+    if (modal) {
+      onAuthenticated();
+      return;
+    }
+    navigate(account.role === "admin" ? "/requests.html" : "/index.html", {
+      state: { authNotice: "You have successfully logged in." }
+    });
   };
 
   const submit = async event => {
@@ -135,18 +159,16 @@ function Login() {
           setStatus("Account created. Check your email for a confirmation link, then log in.");
           return;
         }
-        writeAccess({ role: account.role, email: account.email });
-        navigate(account.role === "admin" ? "/requests.html" : "/index.html");
+        finishAuthentication(account);
         return;
       }
 
       const account = await authenticateAccount({
         role,
-        identifier: role === "client" ? identifier : username,
+        email: role === "client" ? identifier : adminEmail,
         password
       });
-      writeAccess({ role: account.role, email: account.email });
-      navigate(account.role === "admin" ? "/requests.html" : "/index.html");
+      finishAuthentication(account);
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to complete sign in.");
       setStatus("");
@@ -155,8 +177,7 @@ function Login() {
     }
   };
 
-  return (
-    <main className="login-page mx-auto w-full max-w-md px-5 py-10">
+  const loginCard = (
       <section className="login-card rounded-3xl p-6 soft-shadow sm:p-8">
         <div className="login-brand">
           <img className="login-logo" src={logo} alt="Doc Lui Veterinary Clinic logo" />
@@ -164,7 +185,7 @@ function Login() {
           <span className="login-brand-caption">VETERINARY CLINIC</span>
         </div>
         <h1 className="login-title mt-2 text-2xl font-black">Welcome back</h1>
-        <p className="login-description mt-1 text-sm">Sign in to continue to your portal.</p>
+        <p className="login-description mt-1 text-sm">Log in with the email address registered to your account.</p>
 
         <div className="login-role-switch mt-5 grid grid-cols-2 rounded-xl p-1" aria-label="Choose account type">
           <button
@@ -204,7 +225,7 @@ function Login() {
           {isSignup && (
             <>
               <label className="login-label text-sm font-bold">
-                Username
+                Username <span className="required-marker" aria-hidden="true">*</span>
                 <input
                   className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                   autoComplete="username"
@@ -220,6 +241,7 @@ function Login() {
                     className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                     type="email"
                     autoComplete="email"
+                    placeholder="juandelacruz@gmail.com"
                     value={email}
                     onChange={event => setEmail(event.target.value)}
                     required
@@ -231,10 +253,12 @@ function Login() {
 
           {role === "client" && mode === "login" && (
             <label className="login-label text-sm font-bold">
-              {isRecovery ? "Email or username" : "Username or email"}
+              {isRecovery ? "Email or username" : "Email"}
               <input
                 className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
-                autoComplete="username"
+                type={isRecovery ? "text" : "email"}
+                autoComplete={isRecovery ? "username" : "email"}
+                placeholder={isRecovery ? "Enter your email or username" : "juandelacruz@gmail.com"}
                 value={identifier}
                 onChange={event => setIdentifier(event.target.value)}
                 required
@@ -244,12 +268,17 @@ function Login() {
 
           {role === "admin" && mode === "login" && (
             <label className="login-label text-sm font-bold">
-              {isRecovery ? "Email or username" : "Username or email"}
+              {isRecovery ? "Email or username" : "Email"}
               <input
                 className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
-                autoComplete="username"
-                value={username}
-                onChange={event => setUsername(event.target.value)}
+                type={isRecovery ? "text" : "email"}
+                autoComplete={isRecovery ? "username" : "email"}
+                placeholder={isRecovery ? "Enter your email or username" : "juandelacruz@gmail.com"}
+                value={isRecovery ? username : adminEmail}
+                onChange={event => {
+                  if (isRecovery) setUsername(event.target.value);
+                  else setAdminEmail(event.target.value);
+                }}
                 required
               />
             </label>
@@ -306,6 +335,38 @@ function Login() {
         </div>
 
       </section>
+  );
+
+  if (modal) {
+    return (
+      <dialog
+        className="login-dialog"
+        id="login-dialog"
+        ref={dialogRef}
+        aria-labelledby="login-dialog-title"
+        onClose={onClose}
+        onClick={event => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+        onCancel={event => {
+          event.preventDefault();
+          onClose();
+        }}
+      >
+        <div className="login-dialog-header">
+          <h2 id="login-dialog-title">Log in</h2>
+          <button className="login-dialog-close" type="button" onClick={onClose} aria-label="Close login">
+            ×
+          </button>
+        </div>
+        <div className="login-dialog-content">{loginCard}</div>
+      </dialog>
+    );
+  }
+
+  return (
+    <main className="login-page mx-auto w-full max-w-md px-5 py-10">
+      {loginCard}
     </main>
   );
 }

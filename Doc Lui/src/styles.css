@@ -9,10 +9,11 @@
   background: #f7faf7;
 }
 * { box-sizing: border-box; }
-html { scrollbar-gutter: stable; }
+html { scrollbar-gutter: stable; scroll-behavior: smooth; }
 html.dark { color-scheme: dark; }
 body { margin: 0; min-width: 320px; }
 html.dark body { background: #020617; color: #f1f5f9; }
+main > section[id] { scroll-margin-top: 88px; }
 a { color: inherit; text-decoration: none; }
 button, a { -webkit-tap-highlight-color: transparent; }
 button { font: inherit; cursor: pointer; }
@@ -23,13 +24,6 @@ button { font: inherit; cursor: pointer; }
 .requests-page { color: #1e293b; }
 .requests-eyebrow, .request-service { color: #15803d; }
 .requests-title, .request-card-title { color: #0f172a; }
-.requests-search {
-  border-color: #dcfce7;
-  background: #fff;
-  color: #1e293b;
-}
-.requests-search::placeholder { color: #64748b; opacity: 1; }
-.requests-search:focus { outline: 2px solid transparent; box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); }
 .requests-empty, .request-card {
   border-color: #dcfce7;
   background: #fff;
@@ -96,13 +90,6 @@ button { font: inherit; cursor: pointer; }
 html.dark .requests-page { color: #e2e8f0; }
 html.dark .requests-eyebrow, html.dark .request-service { color: #4ade80; }
 html.dark .requests-title, html.dark .request-card-title { color: #f8fafc; }
-html.dark .requests-search {
-  border-color: #475569;
-  background: #0f172a;
-  color: #f8fafc;
-}
-html.dark .requests-search::placeholder { color: #94a3b8; }
-html.dark .requests-search:focus { border-color: #4ade80; box-shadow: 0 0 0 3px rgba(74, 222, 128, .18); }
 html.dark .requests-empty, html.dark .request-card {
   border-color: #334155;
   background: #0f172a;
@@ -124,12 +111,6 @@ html.dark .requests-error { background: #450a0a; color: #fecaca; }
 
 .services-eyebrow, .service-page-category { color: #15803d; }
 .services-title, .service-page-title { color: #0f172a; }
-.services-search {
-  border-color: #dcfce7;
-  background: #fff;
-  color: #1e293b;
-}
-.services-search::placeholder { color: #64748b; opacity: 1; }
 .service-page-card { background: #fff; }
 .service-page-description, .service-page-empty { color: #64748b; }
 .service-page-link { background: #15803d; color: #fff; }
@@ -137,17 +118,48 @@ html.dark .requests-error { background: #450a0a; color: #fecaca; }
 
 html.dark .services-eyebrow, html.dark .service-page-category { color: #4ade80; }
 html.dark .services-title, html.dark .service-page-title { color: #f8fafc; }
-html.dark .services-search {
-  border-color: #475569;
-  background: #0f172a;
-  color: #f8fafc;
-}
-html.dark .services-search::placeholder { color: #94a3b8; }
 html.dark .service-page-card { background: #0f172a; }
 html.dark .service-page-description, html.dark .service-page-empty { color: #cbd5e1; }
 html.dark .service-page-link { background: #15803d; color: #fff; }
 html.dark .service-page-link:hover { background: #166534; }
 
+.booking-dialog {
+  width: min(1120px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(92vh, 900px);
+  max-height: min(92dvh, 900px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #dcfce7;
+  border-radius: 20px;
+  background: #f7faf7;
+  color: #1e293b;
+  box-shadow: 0 24px 70px rgba(2, 6, 23, .3);
+}
+.booking-dialog::backdrop { background: rgba(2, 6, 23, .72); backdrop-filter: blur(3px); }
+.booking-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  min-height: 64px;
+  padding: 12px 24px;
+  border-bottom: 1px solid #dcfce7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+}
+.booking-dialog-header h2 { color: #0f172a; font-size: 19px; font-weight: 800; }
+.booking-dialog-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font-size: 26px;
+}
+.booking-dialog-close:hover { background: #f1f5f9; color: #0f172a; }
 .booking-card { background: #fff; }
 .booking-eyebrow { color: #15803d; }
 .booking-title { color: #0f172a; }
@@ -165,6 +177,11 @@ html.dark .service-page-link:hover { background: #166534; }
 .booking-success { background: #f0fdf4; color: #166534; }
 
 html.dark .booking-card { background: #0f172a; }
+html.dark .booking-dialog { border-color: #334155; background: #0f172a; color: #e2e8f0; }
+html.dark .booking-dialog-header { border-color: #334155; background: #15151d; }
+html.dark .booking-dialog-header h2 { color: #f8fafc; }
+html.dark .booking-dialog-close { color: #cbd5e1; }
+html.dark .booking-dialog-close:hover { background: #334155; color: #fff; }
 html.dark .booking-eyebrow { color: #4ade80; }
 html.dark .booking-title { color: #f8fafc; }
 html.dark .booking-help { color: #cbd5e1; }
@@ -179,6 +196,124 @@ html.dark .booking-submit { background: #15803d; color: #fff; }
 html.dark .booking-submit:hover { background: #166534; }
 html.dark .booking-error { background: #450a0a; color: #fecaca; }
 html.dark .booking-success { background: #052e16; color: #bbf7d0; }
+
+.profile-dialog {
+  width: min(640px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(90vh, 840px);
+  max-height: min(90dvh, 840px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #334155;
+  border-radius: 18px;
+  background: #fff;
+  color: #1e293b;
+  box-shadow: 0 24px 80px rgba(2, 6, 23, .42);
+}
+.profile-dialog::backdrop { background: rgba(2, 6, 23, .72); backdrop-filter: blur(3px); }
+.profile-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 72px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+}
+.profile-dialog-header h2 { color: #0f172a; font-size: 21px; font-weight: 800; }
+.profile-dialog-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font-size: 26px;
+}
+.profile-dialog-close:hover { background: #e2e8f0; color: #0f172a; }
+.profile-dialog-content { padding: 24px; }
+.profile-dialog-content > h1 { color: #0f172a; font-size: 28px; font-weight: 900; }
+.profile-dialog-description { margin-top: 6px; color: #64748b; font-size: 14px; line-height: 1.5; }
+.profile-dialog-form { display: grid; gap: 18px; margin-top: 24px; }
+.profile-dialog-form > label, .profile-password-section label, .profile-password-field {
+  display: grid;
+  gap: 8px;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 700;
+}
+.profile-dialog-input {
+  border-color: #cbd5e1;
+  background: #fff;
+  color: #1e293b;
+}
+.profile-dialog-input:focus { outline: 2px solid rgba(34, 197, 94, .2); border-color: #16a34a; }
+.profile-password-section {
+  margin-top: 4px;
+  padding-top: 24px;
+  border-top: 1px solid #e2e8f0;
+  display: grid;
+  gap: 18px;
+}
+.profile-password-control { position: relative; display: block; }
+.profile-password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border: 0;
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  transform: translateY(-50%);
+  background: transparent;
+  color: #64748b;
+}
+.profile-password-toggle:hover { background: #f0fdf4; color: #15803d; }
+.profile-password-toggle svg { width: 19px; height: 19px; }
+.profile-password-section h3 { color: #0f172a; font-size: 21px; font-weight: 800; }
+.profile-dialog-actions {
+  margin-top: 4px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+.profile-dialog-cancel, .profile-dialog-save {
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.profile-dialog-cancel { border-color: #cbd5e1; background: transparent; color: #475569; }
+.profile-dialog-save { background: #15803d; color: #fff; }
+.profile-dialog-save:hover { background: #166534; }
+.profile-dialog-cancel:disabled, .profile-dialog-save:disabled { cursor: wait; opacity: .7; }
+.profile-dialog-error, .profile-dialog-success { margin-top: 18px; border-radius: 10px; padding: 12px 14px; font-size: 13px; font-weight: 700; }
+.profile-dialog-error { background: #fef2f2; color: #b91c1c; }
+.profile-dialog-success { background: #f0fdf4; color: #166534; }
+
+html.dark .profile-dialog { border-color: #334155; background: #15151d; color: #f8fafc; }
+html.dark .profile-dialog-header { border-color: #334155; background: #20202a; }
+html.dark .profile-dialog-header h2, html.dark .profile-dialog-content > h1, html.dark .profile-password-section h3 { color: #f8fafc; }
+html.dark .profile-dialog-close { color: #cbd5e1; }
+html.dark .profile-dialog-close:hover { background: #334155; color: #fff; }
+html.dark .profile-dialog-description { color: #94a3b8; }
+html.dark .profile-dialog-form > label, html.dark .profile-password-section label, html.dark .profile-password-field { color: #e2e8f0; }
+html.dark .profile-dialog-input { border-color: #3f3f4a; background: #23232d; color: #f8fafc; color-scheme: dark; }
+html.dark .profile-dialog-input::placeholder { color: #94a3b8; }
+html.dark .profile-password-section { border-color: #334155; }
+html.dark .profile-password-toggle { color: #94a3b8; }
+html.dark .profile-password-toggle:hover { background: #052e16; color: #4ade80; }
+html.dark .profile-dialog-cancel { border-color: #3f3f4a; color: #cbd5e1; }
+html.dark .profile-dialog-error { background: #450a0a; color: #fecaca; }
+html.dark .profile-dialog-success { background: #052e16; color: #bbf7d0; }
 
 .contact-faq { background: #fff; }
 .contact-faq-title, .contact-faq-question { color: #0f172a; }
@@ -196,11 +331,12 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
   position: sticky;
   top: 0;
   z-index: 40;
-  border-bottom: 1px solid #dcfce7;
-  background: rgba(255,255,255,.95);
-  backdrop-filter: blur(10px);
+  background: rgba(255,255,255,.4);
+  backdrop-filter: blur(12px);
 }
+.site-header-login .brand { display: none; }
 .nav-container {
+  position: relative;
   width: min(1152px, 100%);
   height: 72px;
   margin: 0 auto;
@@ -214,14 +350,68 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
 .brand span { display: grid; }
 .brand strong { color: #166534; font-size: 16px; font-weight: 900; line-height: 24px; }
 .brand small { color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: .18em; line-height: 15px; }
-.desktop-nav { display: flex; align-items: center; gap: clamp(12px, 2.4vw, 28px); font-size: 14px; font-weight: 600; }
-.desktop-nav a { white-space: nowrap; }
-.desktop-nav a.active { font-weight: 700; }
-.desktop-nav a:hover, .desktop-nav .active { color: #15803d; }
+.top-nav {
+  position: absolute;
+  left: 50%;
+  padding: 6px 10px;
+  border: 1px solid #dcfce7;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: clamp(8px, 1.5vw, 20px);
+  transform: translateX(-50%);
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+}
+.top-nav a { border-radius: 999px; padding: 4px 8px; white-space: nowrap; }
+.top-nav a.active { background: #f0fdf4; color: #15803d; }
+.top-nav a:hover { color: #15803d; }
 .nav-actions { display: flex; gap: 8px; }
-.nav-login-button {
-  min-height: 38px;
-  padding: 0 14px;
+.menu-button, .theme-toggle {
+  width: 40px;
+  height: 40px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 20px;
+}
+.menu-button:hover, .theme-toggle:hover { background: #dcfce7; }
+.theme-toggle svg { width: 20px; height: 20px; }
+.account-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: max(20px, calc((100vw - 1152px) / 2 + 20px));
+  width: min(240px, calc(100vw - 40px));
+  padding: 8px;
+  border: 1px solid #dcfce7;
+  border-radius: 14px;
+  display: grid;
+  gap: 2px;
+  background: #fff;
+  color: #166534;
+  box-shadow: 0 18px 45px rgba(15, 23, 42, .16);
+  font-size: 14px;
+  font-weight: 700;
+}
+.account-menu a, .account-menu button {
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+.account-menu a:hover, .account-menu button:hover { background: #f0fdf4; }
+.account-menu button:last-child { color: #b91c1c; }
+.nav-auth-button {
+  min-height: 40px;
+  padding: 0 18px;
   border: 1px solid #bbf7d0;
   border-radius: 999px;
   display: inline-flex;
@@ -233,35 +423,168 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
   font-weight: 800;
   white-space: nowrap;
 }
-.nav-login-button:hover { background: #dcfce7; }
-.mobile-sign-out {
-  width: fit-content;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #166534;
-  text-align: left;
+.nav-auth-button:hover { background: #dcfce7; }
+.auth-notice {
+  position: fixed;
+  top: 84px;
+  left: 50%;
+  z-index: 80;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  border: 1px solid;
+  border-radius: 12px;
+  padding: 12px 18px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .18);
+  font-size: 14px;
   font-weight: 700;
+  text-align: center;
 }
-.icon-button, .menu-button {
-  height: 38px;
-  min-width: 38px;
-  border-radius: 999px;
+.auth-notice-success { border-color: #86efac; background: #f0fdf4; color: #166534; }
+.auth-notice-error { border-color: #fecaca; background: #fef2f2; color: #b91c1c; }
+.logout-confirm-dialog {
+  position: relative;
+  width: min(500px, calc(100% - 32px));
+  max-width: none;
+  margin: auto;
+  padding: 28px 40px 30px;
+  overflow: visible;
   border: 1px solid #dcfce7;
-  background: white;
-  color: #166534;
+  border-radius: 20px;
+  background: #fff;
+  color: #1e293b;
+  text-align: center;
+  box-shadow: 0 24px 70px rgba(2, 6, 23, .28);
 }
-.menu-button { display: none; border-radius: 8px; }
-.mobile-nav { padding: 12px 20px 16px; border-top: 1px solid #dcfce7; display: grid; gap: 12px; font-size: 14px; }
-html.dark .site-header, html.dark .site-footer { border-color: #1e293b; background: rgba(2,6,23,.95); }
-html.dark .icon-button, html.dark .menu-button { border-color: #334155; background: #0f172a; color: #4ade80; }
-html.dark .nav-login-button { border-color: #334155; background: #0f172a; color: #4ade80; }
-html.dark .nav-login-button:hover { background: #1e293b; }
-html.dark .mobile-sign-out { color: #4ade80; }
+.logout-confirm-dialog::backdrop { background: rgba(2, 6, 23, .62); backdrop-filter: blur(3px); }
+.logout-confirm-close {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font-size: 26px;
+  line-height: 1;
+}
+.logout-confirm-close:hover { background: #f1f5f9; color: #0f172a; }
+.logout-confirm-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #f0fdf4;
+  color: #15803d;
+}
+.logout-confirm-icon svg { width: 25px; height: 25px; }
+.logout-confirm-dialog h2 { margin: 0; color: #0f172a; font-size: 28px; font-weight: 850; line-height: 1.2; }
+.logout-confirm-dialog > p:not(.logout-confirm-error) {
+  margin: 16px 0 30px;
+  color: #64748b;
+  font-size: 16px;
+  line-height: 1.8;
+}
+.logout-confirm-error {
+  margin: -16px 0 20px;
+  color: #fca5a5;
+  font-size: 13px;
+}
+.logout-confirm-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.logout-confirm-actions button {
+  min-height: 56px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 750;
+}
+.logout-confirm-actions button:disabled, .logout-confirm-close:disabled { cursor: wait; opacity: .7; }
+.logout-confirm-actions .logout-confirm-cancel { border-color: #cbd5e1; background: #fff; color: #475569; }
+.logout-confirm-cancel:hover { background: #f8fafc; color: #0f172a; }
+.logout-confirm-submit { background: #15803d; color: #fff; }
+.logout-confirm-submit:hover { background: #166534; }
+.logout-confirm-submit svg { width: 19px; height: 19px; }
+html.dark .site-header { background: rgba(2,6,23,.45); backdrop-filter: blur(12px); }
+html.dark .site-footer { border-color: #1e293b; background: rgba(2,6,23,.95); }
+html.dark .menu-button, html.dark .theme-toggle { border-color: #334155; background: #0f172a; color: #4ade80; }
+html.dark .menu-button:hover, html.dark .theme-toggle:hover { background: #1e293b; }
+html.dark .account-menu { border-color: #334155; background: #0f172a; color: #4ade80; }
+html.dark .account-menu a:hover, html.dark .account-menu button:hover { background: #1e293b; }
+html.dark .account-menu button:last-child { color: #fca5a5; }
+html.dark .nav-auth-button { border-color: #334155; background: #0f172a; color: #4ade80; }
+html.dark .nav-auth-button:hover { background: #1e293b; }
+html.dark .auth-notice-success { border-color: #166534; background: #052e16; color: #bbf7d0; }
+html.dark .auth-notice-error { border-color: #7f1d1d; background: #450a0a; color: #fecaca; }
+html.dark .logout-confirm-dialog { border-color: #334155; background: #15151d; color: #f8fafc; }
+html.dark .logout-confirm-dialog::backdrop { background: rgba(2, 6, 23, .72); }
+html.dark .logout-confirm-close { color: #cbd5e1; }
+html.dark .logout-confirm-close:hover { background: #334155; color: #fff; }
+html.dark .logout-confirm-icon { background: #052e16; color: #4ade80; }
+html.dark .logout-confirm-dialog h2 { color: #f8fafc; }
+html.dark .logout-confirm-dialog > p:not(.logout-confirm-error) { color: #94a3b8; }
+html.dark .logout-confirm-actions .logout-confirm-cancel { border-color: #3f3f4a; background: transparent; color: #cbd5e1; }
+html.dark .logout-confirm-cancel:hover { background: #20202a; color: #fff; }
+@media (max-width: 520px) {
+  .logout-confirm-dialog { padding: 28px 22px 24px; }
+  .logout-confirm-dialog h2 { font-size: 24px; }
+  .logout-confirm-dialog > p:not(.logout-confirm-error) { font-size: 14px; }
+  .logout-confirm-actions { gap: 10px; }
+  .logout-confirm-actions button { min-height: 50px; border-radius: 12px; font-size: 14px; }
+}
 html.dark .brand strong, html.dark .brand small { color: #4ade80; }
+html.dark .top-nav { border-color: #334155; background: #0f172a; }
+html.dark .top-nav a.active { background: #052e16; color: #4ade80; }
+html.dark .top-nav a:hover { color: #86efac; }
 
 .login-page { display: flex; align-items: center; }
 .login-card { width: 100%; background: #fff; }
+.login-dialog {
+  width: min(480px, calc(100% - 32px));
+  max-width: none;
+  max-height: min(90vh, 840px);
+  max-height: min(90dvh, 840px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid #dcfce7;
+  border-radius: 18px;
+  background: #fff;
+  color: #1e293b;
+  box-shadow: 0 24px 80px rgba(2, 6, 23, .42);
+}
+.login-dialog::backdrop { background: rgba(2, 6, 23, .72); backdrop-filter: blur(3px); }
+.login-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 64px;
+  padding: 14px 20px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #f8fafc;
+}
+.login-dialog-header h2 { color: #0f172a; font-size: 19px; font-weight: 800; }
+.login-dialog-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
+  font-size: 26px;
+}
+.login-dialog-close:hover { background: #e2e8f0; color: #0f172a; }
+.login-dialog-content { padding: 20px 24px 24px; }
+.login-dialog-content .login-card { border-radius: 0; padding: 0; box-shadow: none; }
 .login-brand { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .login-logo {
   width: 76px;
@@ -333,6 +656,11 @@ html.dark .brand strong, html.dark .brand small { color: #4ade80; }
 .request-status.status-rescheduled { background: #dbeafe; color: #1d4ed8; }
 
 html.dark .login-card { background: #0f172a; }
+html.dark .login-dialog { border-color: #334155; background: #0f172a; color: #f8fafc; }
+html.dark .login-dialog-header { border-color: #334155; background: #020617; }
+html.dark .login-dialog-header h2 { color: #f8fafc; }
+html.dark .login-dialog-close { color: #cbd5e1; }
+html.dark .login-dialog-close:hover { background: #1e293b; color: #fff; }
 html.dark .login-logo { border-color: #334155; }
 html.dark .login-brand-name { color: #4ade80; }
 html.dark .login-brand-caption { color: #cbd5e1; }
@@ -530,8 +858,11 @@ html.dark .skeleton-booking { background: #0f172a; }
 @keyframes booking-spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 767px) {
-  .desktop-nav { display: none; }
-  .menu-button { display: inline-grid; place-items: center; }
+  .nav-container { height: auto; min-height: 72px; flex-wrap: wrap; padding-top: 8px; }
+  .brand { flex: 1; gap: 8px; }
+  .brand img { width: 40px; height: 40px; }
+  .top-nav { position: static; order: 3; width: fit-content; max-width: 100%; margin: 0 auto; justify-content: center; gap: clamp(12px, 5vw, 28px); transform: none; }
+  .nav-actions { order: 2; }
   .hero-section { width: min(100% - 32px, 1152px); grid-template-columns: 1fr; padding-top: 32px; }
   .hero-copy h1 { font-size: 40px; }
   .hero-visual { justify-self: center; }

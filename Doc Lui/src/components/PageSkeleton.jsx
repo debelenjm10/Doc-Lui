@@ -83,7 +83,6 @@ function PageSkeleton({ pathname }) {
                 <SkeletonBlock className="skeleton-eyebrow" />
                 <SkeletonBlock className="skeleton-heading-small" />
               </div>
-              <SkeletonBlock className="skeleton-search" />
             </div>
             <div className="skeleton-card-grid skeleton-card-grid-two">
               {Array.from({ length: 2 }, (_, index) => <SkeletonBlock className="skeleton-request-card" key={index} />)}
@@ -108,6 +107,7 @@ function PageSkeleton({ pathname }) {
             </div>
           </div>
         )}
+
       </div>
     </div>
   );

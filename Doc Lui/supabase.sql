@@ -7,6 +7,7 @@ create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   display_name text not null default '',
   phone text not null default '',
+  address text not null default '',
   username text not null default '',
   normalized_username text not null,
   email text not null,
@@ -17,6 +18,7 @@ create table if not exists public.profiles (
 
 alter table public.profiles add column if not exists display_name text not null default '';
 alter table public.profiles add column if not exists phone text not null default '';
+alter table public.profiles add column if not exists address text not null default '';
 alter table public.profiles add column if not exists username text not null default '';
 alter table public.profiles add column if not exists normalized_username text;
 alter table public.profiles add column if not exists email text;
@@ -426,6 +428,15 @@ create policy "Users can read their profile"
   on public.profiles for select
   using (auth.uid() = id);
 
+create policy "Users can update their profile"
+  on public.profiles for update
+  using (auth.uid() = id)
+  with check (auth.uid() = id);
+
+revoke update on table public.profiles from anon, authenticated;
+grant update (address, phone, username, normalized_username, updated_at)
+  on table public.profiles to authenticated;
+
 drop policy if exists "Anyone can read active services" on public.services;
 create policy "Anyone can read active services"
   on public.services for select
@@ -470,7 +481,15 @@ begin
     lower(trim(coalesce(new.email, ''))),
     'client'
   )
-  on conflict (id) do nothing;
+  on conflict (id) do update
+  set
+    display_name = coalesce(nullif(profiles.display_name, ''), excluded.display_name),
+    phone = coalesce(nullif(profiles.phone, ''), excluded.phone),
+    address = coalesce(nullif(profiles.address, ''), excluded.address),
+    username = coalesce(nullif(profiles.username, ''), excluded.username),
+    normalized_username = coalesce(nullif(profiles.normalized_username, ''), excluded.normalized_username),
+    email = excluded.email,
+    updated_at = now();
   return new;
 end;
 $$;
@@ -479,6 +498,27 @@ drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+create or replace function public.handle_auth_user_email_update()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  update public.profiles
+  set email = lower(trim(coalesce(new.email, ''))),
+      updated_at = now()
+  where id = new.id;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_email_updated on auth.users;
+create trigger on_auth_user_email_updated
+  after update of email on auth.users
+  for each row
+  when (old.email is distinct from new.email)
+  execute procedure public.handle_auth_user_email_update();
 
 drop function if exists public.resolve_login_email(text, text);
 

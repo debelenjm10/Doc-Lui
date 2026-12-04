@@ -20,7 +20,7 @@ function Contact() {
   const [openQuestion, setOpenQuestion] = useState(null);
 
   return (
-    <main className="mx-auto max-w-6xl px-5 py-10">
+    <section id="contact" className="mx-auto max-w-6xl px-5 py-10">
       <div className="grid gap-5 lg:grid-cols-[1fr_.8fr]">
         <section className="contact-card overflow-hidden rounded-[2rem] bg-green-800 text-white soft-shadow">
           <div className="grid sm:grid-cols-2">
@@ -72,7 +72,7 @@ function Contact() {
           </div>
         </aside>
       </div>
-    </main>
+    </section>
   );
 }
 

@@ -1,44 +1,121 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { clearAccess, readAccess } from "../access";
+import Login from "../pages/Login";
+import Profile from "../pages/Profile";
 
 function Header({ logo }) {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [dark, setDark] = useState(() => localStorage.getItem("docLuiTheme") === "dark");
   const [access, setAccess] = useState(readAccess);
-  const { pathname } = useLocation();
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const [notice, setNotice] = useState(null);
+  const [activeSection, setActiveSection] = useState("home");
+  const [darkMode, setDarkMode] = useState(() => localStorage.getItem("docLuiTheme") === "dark");
+  const { pathname, hash, search, state } = useLocation();
   const navigate = useNavigate();
+  const logoutDialogRef = useRef(null);
 
-  const links = access?.role === "admin"
-    ? [{ to: "/requests.html", label: "Request dashboard" }]
-    : access?.role === "client"
-      ? [
-      { to: "/index.html", label: "Home" },
-      { to: "/services.html", label: "Services" },
-      { to: "/booking.html", label: "Book a Visit" },
-      { to: "/requests.html", label: "My Requests" },
-      { to: "/contact.html", label: "Contact" }
-      ]
-      : [];
-  const isActive = to => pathname === to || (to === "/index.html" && pathname === "/");
+  useEffect(() => {
+    const syncAccess = event => {
+      setAccess(readAccess());
+      if (event.detail?.notice) {
+        setNotice({ message: event.detail.notice, type: "success" });
+      }
+    };
+    window.addEventListener("doc-lui-access-changed", syncAccess);
+    return () => window.removeEventListener("doc-lui-access-changed", syncAccess);
+  }, []);
 
   useEffect(() => {
     setAccess(readAccess());
-  }, [pathname]);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("docLuiTheme", dark ? "dark" : "light");
-  }, [dark]);
-
-  useEffect(() => {
     setMenuOpen(false);
-  }, [pathname]);
+    if (state?.authNotice) {
+      setNotice({ message: state.authNotice, type: "success" });
+      navigate(`${pathname}${search}${hash}`, { replace: true, state: null });
+    }
+  }, [pathname, hash, search, state, navigate]);
+
+  useEffect(() => {
+    const section = state?.activeSection || hash.slice(1);
+    if (["home", "services", "contact"].includes(section)) {
+      setActiveSection(section);
+    } else {
+      setActiveSection("home");
+    }
+  }, [pathname, hash, state]);
+
+  useEffect(() => {
+    if (pathname !== "/" && pathname !== "/index.html") return undefined;
+    const sections = ["home", "services", "contact"]
+      .map(id => document.getElementById(id))
+      .filter(Boolean);
+    const updateActiveSection = () => {
+      let active = "home";
+      for (const section of sections) {
+        if (section.getBoundingClientRect().top > 120) break;
+        active = section.id;
+      }
+      if (window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2) {
+        active = "contact";
+      }
+      setActiveSection(active);
+    };
+
+    if (!hash) updateActiveSection();
+    window.addEventListener("scroll", updateActiveSection, { passive: true });
+    window.addEventListener("resize", updateActiveSection);
+    return () => {
+      window.removeEventListener("scroll", updateActiveSection);
+      window.removeEventListener("resize", updateActiveSection);
+    };
+  }, [pathname, hash]);
+
+  useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    const dialog = logoutDialogRef.current;
+    if (!dialog) return;
+    if (logoutOpen && !dialog.open) dialog.showModal();
+    if (!logoutOpen && dialog.open) dialog.close();
+  }, [logoutOpen]);
+
+  const signOut = async () => {
+    setLogoutBusy(true);
+    setLogoutError("");
+    try {
+      await clearAccess();
+      setAccess(null);
+      setMenuOpen(false);
+      setProfileOpen(false);
+      setLogoutOpen(false);
+      setNotice({ message: "You have successfully logged out.", type: "success" });
+      navigate("/");
+    } catch (signOutError) {
+      setLogoutError(signOutError instanceof Error ? signOutError.message : "Unable to log out.");
+    } finally {
+      setLogoutBusy(false);
+    }
+  };
+
+  const toggleTheme = () => {
+    const nextDarkMode = !darkMode;
+    document.documentElement.classList.toggle("dark", nextDarkMode);
+    localStorage.setItem("docLuiTheme", nextDarkMode ? "dark" : "light");
+    setDarkMode(nextDarkMode);
+  };
 
   return (
-    <header className="site-header">
+    <header className={`site-header${pathname === "/login.html" || loginOpen ? " site-header-login" : ""}`}>
       <nav className="nav-container" aria-label="Main navigation">
-        <Link className="brand" to="/index.html">
+        <Link className="brand" to="/#home">
           <img src={logo} alt="Doc Lui Veterinary Clinic logo" />
           <span>
             <strong>DOC LUI</strong>
@@ -46,83 +123,167 @@ function Header({ logo }) {
           </span>
         </Link>
 
-        <div className="desktop-nav">
-          {links.map(link => (
-            <Link
-              key={link.to}
-              className={isActive(link.to) ? "active" : ""}
-              aria-current={isActive(link.to) ? "page" : undefined}
-              to={link.to}
-            >
-              {link.label}
-            </Link>
-          ))}
+        <div className="top-nav" aria-label="Site sections">
+          <Link className={activeSection === "home" ? "active" : ""} to="/#home" aria-current={activeSection === "home" ? "location" : undefined}>Home</Link>
+          <Link className={activeSection === "services" ? "active" : ""} to="/#services" aria-current={activeSection === "services" ? "location" : undefined}>Services</Link>
+          <Link className={activeSection === "contact" ? "active" : ""} to="/#contact" aria-current={activeSection === "contact" ? "location" : undefined}>Contact</Link>
         </div>
 
         <div className="nav-actions">
-          {access ? (
-            <button
-              className="nav-login-button"
-              type="button"
-              onClick={() => {
-                clearAccess();
-                setAccess(null);
-                navigate("/login.html");
-              }}
-            >
-              Sign out
-            </button>
-          ) : pathname !== "/login.html" ? (
-            <Link className="nav-login-button" to="/login.html">Log in</Link>
-          ) : null}
           <button
-            className="icon-button"
+            className="theme-toggle"
             type="button"
-            onClick={() => setDark(value => !value)}
-            aria-label="Toggle theme"
+            onClick={toggleTheme}
+            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            aria-pressed={darkMode}
+            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
           >
-            {dark ? "☀" : "☾"}
+            {darkMode ? (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+              </svg>
+            ) : (
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
+              </svg>
+            )}
           </button>
-          {links.length > 0 && (
-            <button
-              className="menu-button"
-              type="button"
-              onClick={() => setMenuOpen(value => !value)}
-              aria-expanded={menuOpen}
-              aria-label="Toggle navigation menu"
-            >
-              {menuOpen ? "×" : "☰"}
-            </button>
+          {(pathname !== "/login.html" || access) && (
+            access ? (
+              <button
+                className="menu-button"
+                type="button"
+                onClick={() => setMenuOpen(value => !value)}
+                aria-expanded={menuOpen}
+                aria-controls="account-menu"
+                aria-label={menuOpen ? "Close account menu" : "Open account menu"}
+              >
+                {menuOpen ? "×" : "☰"}
+              </button>
+            ) : (
+              <button
+                className="nav-auth-button"
+                type="button"
+                onClick={() => setLoginOpen(true)}
+                aria-haspopup="dialog"
+                aria-expanded={loginOpen}
+                aria-controls="login-dialog"
+              >
+                Log in
+              </button>
+            )
           )}
         </div>
       </nav>
-
-      {menuOpen && (
-        <div className="mobile-nav">
-          {links.map(link => (
-            <Link
-              key={link.to}
-              aria-current={isActive(link.to) ? "page" : undefined}
-              to={link.to}
-            >
-              {link.label}
-            </Link>
-          ))}
-          {access ? (
+      {menuOpen && access && (
+        <div className="account-menu" id="account-menu">
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setProfileOpen(true);
+            }}
+          >
+            Profile
+          </button>
+          <Link to="/requests.html">{access.role === "admin" ? "Request dashboard" : "My Requests"}</Link>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              setLogoutError("");
+              setLogoutOpen(true);
+            }}
+          >
+            Log out
+          </button>
+        </div>
+      )}
+      {!access && loginOpen && pathname !== "/login.html" && (
+        <Login
+          modal
+          open={loginOpen}
+          onClose={() => setLoginOpen(false)}
+          onAuthenticated={() => {
+            setAccess(readAccess());
+            setLoginOpen(false);
+            setNotice({ message: "You have successfully logged in.", type: "success" });
+          }}
+        />
+      )}
+      {access && <Profile open={profileOpen} onClose={() => setProfileOpen(false)} />}
+      {logoutOpen && (
+        <dialog
+          className="logout-confirm-dialog"
+          ref={logoutDialogRef}
+          aria-labelledby="logout-confirm-title"
+          aria-describedby="logout-confirm-description"
+          onCancel={event => {
+            event.preventDefault();
+            if (logoutBusy) return;
+            setLogoutOpen(false);
+            setLogoutError("");
+          }}
+          onClick={event => {
+            if (event.target === event.currentTarget && !logoutBusy) {
+              setLogoutOpen(false);
+              setLogoutError("");
+            }
+          }}
+        >
+          <button
+            className="logout-confirm-close"
+            type="button"
+            aria-label="Close logout confirmation"
+            onClick={() => {
+              setLogoutOpen(false);
+              setLogoutError("");
+            }}
+            disabled={logoutBusy}
+          >
+            ×
+          </button>
+          <div className="logout-confirm-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+              <path d="M10 17l5-5-5-5M15 12H3" />
+              <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+            </svg>
+          </div>
+          <h2 id="logout-confirm-title">Confirm Logout</h2>
+          <p id="logout-confirm-description">
+            Are you sure you want to log out of your account? You will need to sign in again to access the system.
+          </p>
+          {logoutError && <p className="logout-confirm-error" role="alert">{logoutError}</p>}
+          <div className="logout-confirm-actions">
             <button
-              className="mobile-sign-out"
+              className="logout-confirm-cancel"
               type="button"
               onClick={() => {
-                clearAccess();
-                setAccess(null);
-                navigate("/login.html");
+                setLogoutOpen(false);
+                setLogoutError("");
               }}
+              disabled={logoutBusy}
             >
-              Sign out
+              Cancel
             </button>
-          ) : pathname !== "/login.html" ? (
-            <Link to="/login.html">Log in</Link>
-          ) : null}
+            <button className="logout-confirm-submit" type="button" onClick={signOut} disabled={logoutBusy}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M10 17l5-5-5-5M15 12H3" />
+                <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+              </svg>
+              {logoutBusy ? "Logging out..." : "Log Out"}
+            </button>
+          </div>
+        </dialog>
+      )}
+      {notice && (
+        <div
+          className={`auth-notice auth-notice-${notice.type}`}
+          role={notice.type === "error" ? "alert" : "status"}
+          aria-live={notice.type === "error" ? "assertive" : "polite"}
+        >
+          {notice.message}
         </div>
       )}
     </header>

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { createAppointmentId, readAppointments, writeAppointments } from "../appointments";
 import { readAccess } from "../access";
+import { fetchBookingContactInfo } from "../accounts";
 import { fetchServices } from "../services";
 
 const emptyForm = {
@@ -71,9 +72,10 @@ function NotesRequiredMarker({ value }) {
     : <span className="required-marker" aria-hidden="true">*</span>;
 }
 
-function Booking() {
+function Booking({ modal = false, open = false, onClose = () => {} }) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const dialogRef = useRef(null);
   const editingId = searchParams.get("edit");
   const requestedService = searchParams.get("service");
   const access = readAccess();
@@ -81,12 +83,21 @@ function Booking() {
   const [appointments, setAppointments] = useState(initialState.appointments);
   const [form, setForm] = useState(initialState.form);
   const [storageError, setStorageError] = useState(initialState.error);
+  const [profileError, setProfileError] = useState("");
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState(false);
   const [services, setServices] = useState([]);
   const selectedService = services.find(item =>
     item.id === form.serviceId || item.title === form.service
   ) ?? services[0];
+
+  useEffect(() => {
+    if (!modal) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [modal, open]);
 
   useEffect(() => {
     fetchServices()
@@ -105,10 +116,31 @@ function Booking() {
   }, []);
 
   useEffect(() => {
-    if (!saved) return undefined;
+    if (editingId || access?.role !== "client") return undefined;
+    let active = true;
+    fetchBookingContactInfo()
+      .then(profile => {
+        if (!active) return;
+        setForm(current => ({
+          ...current,
+          ownerName: current.ownerName.trim() ? current.ownerName : profile.username,
+          phone: current.phone.trim() ? current.phone : profile.phone,
+          email: current.email.trim() ? current.email : profile.email
+        }));
+      })
+      .catch(error => {
+        if (active) setProfileError(`Unable to load your profile details: ${error.message}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, [access?.role, editingId]);
+
+  useEffect(() => {
+    if (!saved || modal) return undefined;
     const timer = window.setTimeout(() => navigate("/requests.html"), 700);
     return () => window.clearTimeout(timer);
-  }, [saved, navigate]);
+  }, [saved, navigate, modal]);
 
   const updateField = event => {
     const { name, value } = event.target;
@@ -160,7 +192,7 @@ function Booking() {
 
   const inputClass = "booking-input mt-2 w-full rounded-xl border px-3 py-3 font-normal outline-none focus:border-green-500";
 
-  return (
+  const bookingPage = (
     <main className="booking-page mx-auto max-w-6xl px-5 py-9">
       <div className="booking-card grid overflow-hidden rounded-[2rem] soft-shadow lg:grid-cols-[.72fr_1.28fr]">
         <aside className="relative hidden min-h-[560px] overflow-hidden lg:block">
@@ -177,7 +209,7 @@ function Booking() {
               Share the details below. Your request will be saved and available in your appointment list.
             </p>
           </div>
-          {saved && (
+          {saved && !modal && (
             <div className="booking-side-loader" role="status" aria-live="polite">
               <div className="booking-spinner" />
               <p className="text-sm font-bold">Saving appointment...</p>
@@ -195,6 +227,11 @@ function Booking() {
           {storageError && (
             <p className="booking-error mt-4 rounded-xl px-4 py-3 text-sm font-bold" role="alert">
               {storageError}
+            </p>
+          )}
+          {profileError && (
+            <p className="booking-error mt-4 rounded-xl px-4 py-3 text-sm font-bold" role="alert">
+              {profileError} You can still enter your details manually.
             </p>
           )}
           {formError && (
@@ -250,7 +287,6 @@ function Booking() {
                 <option value="" disabled>Select</option>
                 <option>Dog</option>
                 <option>Cat</option>
-                <option>Other</option>
               </select>
             </label>
             <label className="text-sm font-bold">
@@ -319,6 +355,31 @@ function Booking() {
         </section>
       </div>
     </main>
+  );
+
+  if (!modal) return bookingPage;
+  return (
+    <dialog
+      className="booking-dialog"
+      ref={dialogRef}
+      aria-labelledby="booking-dialog-title"
+      onClose={onClose}
+      onClick={event => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onCancel={event => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      <div className="booking-dialog-header">
+        <h2 id="booking-dialog-title">Book a Visit</h2>
+        <button className="booking-dialog-close" type="button" onClick={onClose} aria-label="Close booking">
+          ×
+        </button>
+      </div>
+      {bookingPage}
+    </dialog>
   );
 }
 

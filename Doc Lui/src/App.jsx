@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import Header from "./components/Header";
 import Hero from "./components/Hero";
-import PopularServices from "./components/PopularServices";
 import Footer from "./components/Footer";
 import Booking from "./pages/Booking";
 import Contact from "./pages/Contact";
@@ -16,7 +15,12 @@ import logo from "../assets/logo.jpg";
 
 function App() {
   const [loading, setLoading] = useState(true);
-  const { pathname } = useLocation();
+  const location = useLocation();
+  const { pathname, hash, state } = location;
+  const navigate = useNavigate();
+  const backgroundLocation = state?.backgroundLocation;
+  const wasBookingModal = useRef(false);
+  const bookingScrollPosition = useRef(0);
 
   useEffect(() => {
     const savedTheme = localStorage.getItem("docLuiTheme");
@@ -24,10 +28,14 @@ function App() {
   }, []);
 
   useEffect(() => {
+    if (backgroundLocation || wasBookingModal.current) {
+      setLoading(false);
+      return undefined;
+    }
     setLoading(true);
     const timer = window.setTimeout(() => setLoading(false), 550);
     return () => window.clearTimeout(timer);
-  }, [pathname]);
+  }, [pathname, backgroundLocation]);
 
   useEffect(() => {
     const titles = {
@@ -40,28 +48,78 @@ function App() {
       "/login.html": "Choose a Portal | Doc Lui"
     };
     document.title = titles[pathname] || "Doc Lui Veterinary Clinic";
-    window.scrollTo(0, 0);
-  }, [pathname]);
+    if (backgroundLocation) {
+      wasBookingModal.current = true;
+      bookingScrollPosition.current = window.scrollY;
+      return;
+    }
+    if (wasBookingModal.current) {
+      wasBookingModal.current = false;
+      window.requestAnimationFrame(() => window.scrollTo(0, bookingScrollPosition.current));
+      return;
+    }
+    if (hash) {
+      const targetId = decodeURIComponent(hash.slice(1));
+      window.requestAnimationFrame(() => {
+        document.getElementById(targetId)?.scrollIntoView({ behavior: "smooth" });
+      });
+    } else {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, hash, backgroundLocation]);
 
   return (
     <div className="app-shell">
-      {loading && (
+      {loading && !backgroundLocation && (
         <PageSkeleton pathname={pathname} />
       )}
       <Header logo={logo} />
-      <Routes>
-        <Route path="/" element={<PortalLanding />} />
-        <Route path="/index.html" element={<ClientPortal><Home /></ClientPortal>} />
-        <Route path="/services.html" element={<ClientPortal><Services /></ClientPortal>} />
+      <Routes location={backgroundLocation || location}>
+        <Route path="/" element={<Home />} />
+        <Route path="/index.html" element={<Home />} />
+        <Route path="/services.html" element={<Navigate to="/#services" replace />} />
         <Route path="/booking.html" element={<ClientPortal><Booking /></ClientPortal>} />
         <Route path="/requests.html" element={<Requests />} />
-        <Route path="/contact.html" element={<ClientPortal><Contact /></ClientPortal>} />
+        <Route path="/contact.html" element={<Navigate to="/#contact" replace />} />
         <Route path="/login.html" element={<Login />} />
         <Route path="/reset-password.html" element={<ResetPassword />} />
-        <Route path="*" element={<PortalLanding />} />
+        <Route path="*" element={<Home />} />
       </Routes>
+      {backgroundLocation && (
+        <Routes>
+          <Route
+            path="/booking.html"
+            element={<BookingModalGate onClose={() => navigate(-1)} />}
+          />
+        </Routes>
+      )}
       <Footer />
     </div>
+  );
+}
+
+function BookingModalGate({ onClose }) {
+  const [authorized, setAuthorized] = useState(() => readAccess()?.role === "client");
+  const navigate = useNavigate();
+  const access = readAccess();
+
+  if (access?.role === "admin") return <Navigate to="/requests.html" replace />;
+  if (authorized) return <Booking modal open onClose={onClose} />;
+
+  return (
+    <Login
+      modal
+      open
+      onClose={onClose}
+      onAuthenticated={() => {
+        const signedInAccess = readAccess();
+        window.dispatchEvent(new CustomEvent("doc-lui-access-changed", {
+          detail: { notice: "You have successfully logged in." }
+        }));
+        if (signedInAccess?.role === "client") setAuthorized(true);
+        else navigate("/requests.html", { replace: true });
+      }}
+    />
   );
 }
 
@@ -69,19 +127,10 @@ function Home() {
   return (
     <main>
       <Hero />
-      <PopularServices />
+      <Services />
+      <Contact />
     </main>
   );
-}
-
-function PortalLanding() {
-  const access = readAccess();
-  const destination = access?.role === "admin"
-    ? "/requests.html"
-    : access?.role === "client"
-      ? "/index.html"
-      : "/login.html";
-  return <Navigate to={destination} replace />;
 }
 
 function ClientPortal({ children }) {
