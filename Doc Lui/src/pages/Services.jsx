@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { readAccess } from "../access";
 import CatalogDeleteDialog from "../components/CatalogDeleteDialog";
@@ -19,6 +19,7 @@ function Services() {
   const [newService, setNewService] = useState({ title: "", category: "", description: "" });
   const [newServiceImage, setNewServiceImage] = useState(null);
   const [isAdmin, setIsAdmin] = useState(() => readAccess()?.role === "admin");
+  const sectionRef = useRef(null);
   const location = useLocation();
 
   useEffect(() => {
@@ -33,20 +34,45 @@ function Services() {
 
   useEffect(() => {
     let active = true;
+    let requestStarted = false;
     setLoading(true);
     setError("");
-    fetchServices({ includeInactive: true })
-      .then(items => {
-        if (active) setServices(items);
-      })
-      .catch(loadError => {
-        if (active) setError(loadError.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+
+    const loadServices = () => {
+      if (requestStarted) return;
+      requestStarted = true;
+      const skeletonMinimum = new Promise(resolve => window.setTimeout(resolve, 500));
+      Promise.all([fetchServices({ includeInactive: true }), skeletonMinimum])
+        .then(([items]) => {
+          if (active) setServices(items);
+        })
+        .catch(loadError => {
+          if (active) setError(loadError.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    const section = sectionRef.current;
+    if (!section || !("IntersectionObserver" in window)) {
+      loadServices();
+      return () => {
+        active = false;
+      };
+    }
+
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        loadServices();
+      }
+    });
+    observer.observe(section);
+
     return () => {
       active = false;
+      observer.disconnect();
     };
   }, [isAdmin]);
 
@@ -115,7 +141,7 @@ function Services() {
   };
 
   return (
-    <section id="services" className="services-page mx-auto max-w-6xl px-5 py-10">
+    <section ref={sectionRef} id="services" className="services-page mx-auto max-w-6xl px-5 py-10" aria-busy={loading}>
       <div className="catalog-heading">
         <div>
           <p className="services-eyebrow text-xs font-black uppercase tracking-[.2em]">What we do</p>
@@ -198,7 +224,7 @@ function Services() {
             ))}
           </div>
         )}
-        {services.map(service => (
+        {!loading && services.map(service => (
           <article
             className="service-page-card overflow-hidden rounded-2xl soft-shadow"
             key={service.id}

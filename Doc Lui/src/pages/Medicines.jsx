@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { readAccess } from "../access";
 import CatalogDeleteDialog from "../components/CatalogDeleteDialog";
 import CatalogImageInput from "../components/CatalogImageInput";
@@ -34,6 +34,7 @@ function Medicines() {
   const [newMedicine, setNewMedicine] = useState({ name: "", purpose: "" });
   const [newMedicineImage, setNewMedicineImage] = useState(null);
   const [isAdmin, setIsAdmin] = useState(() => readAccess()?.role === "admin");
+  const sectionRef = useRef(null);
 
   useEffect(() => {
     const syncAccess = () => setIsAdmin(readAccess()?.role === "admin");
@@ -46,10 +47,44 @@ function Medicines() {
   }, []);
 
   useEffect(() => {
-    fetchMedicines()
-      .then(setMedicines)
-      .catch(loadError => setError(loadError.message))
-      .finally(() => setLoading(false));
+    let active = true;
+    let requestStarted = false;
+    const loadMedicines = () => {
+      if (requestStarted) return;
+      requestStarted = true;
+      const skeletonMinimum = new Promise(resolve => window.setTimeout(resolve, 500));
+      Promise.all([fetchMedicines(), skeletonMinimum])
+        .then(([items]) => {
+          if (active) setMedicines(items);
+        })
+        .catch(loadError => {
+          if (active) setError(loadError.message);
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+
+    const section = sectionRef.current;
+    if (!section || !("IntersectionObserver" in window)) {
+      loadMedicines();
+      return () => {
+        active = false;
+      };
+    }
+
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        loadMedicines();
+      }
+    });
+    observer.observe(section);
+
+    return () => {
+      active = false;
+      observer.disconnect();
+    };
   }, []);
 
   const changeAvailability = async (medicine, availability) => {
@@ -120,7 +155,7 @@ function Medicines() {
   };
 
   return (
-    <section id="medicines" className="medicines-page mx-auto w-full max-w-6xl px-5 py-10">
+    <section ref={sectionRef} id="medicines" className="medicines-page mx-auto w-full max-w-6xl px-5 py-10" aria-busy={loading}>
       <div className="catalog-heading">
         <header className="medicines-heading">
           <p className="medicines-eyebrow text-xs font-black uppercase tracking-[.2em]">
@@ -186,6 +221,7 @@ function Medicines() {
         <div className="medicines-grid mt-7" role="status" aria-label="Loading medicines">
           {Array.from({ length: 6 }, (_, index) => (
             <article className="medicine-card medicine-card-skeleton" aria-hidden="true" key={index}>
+              <div className="medicine-skeleton-image skeleton-block" />
               <div className="medicine-skeleton-name skeleton-block" />
               <div className="medicine-skeleton-line skeleton-block" />
               <div className="medicine-skeleton-line medicine-skeleton-line-short skeleton-block" />
