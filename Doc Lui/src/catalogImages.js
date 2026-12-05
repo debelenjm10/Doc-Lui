@@ -27,6 +27,9 @@ export async function uploadCatalogImage(file, category) {
     upsert: false
   });
 
+  if (error?.code === "42501" || /row-level security/i.test(error?.message ?? "")) {
+    throw new Error(`Supabase blocked the ${category} image upload. Run supabase-catalog-images.sql and verify the signed-in profile has the admin role.`);
+  }
   if (error) throw new Error(error.message);
   return path;
 }

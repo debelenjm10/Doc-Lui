@@ -28,6 +28,7 @@ alter table public.profiles add column if not exists updated_at timestamptz not 
 
 update public.profiles
 set
+  address = coalesce(address, ''),
   username = coalesce(nullif(username, ''), display_name, ''),
   display_name = coalesce(nullif(display_name, ''), username, ''),
   normalized_username = lower(trim(coalesce(
@@ -44,6 +45,8 @@ set
 alter table public.profiles alter column username set not null;
 alter table public.profiles alter column normalized_username set not null;
 alter table public.profiles alter column email set not null;
+alter table public.profiles alter column address set default '';
+alter table public.profiles alter column address set not null;
 alter table public.profiles alter column role set not null;
 alter table public.profiles alter column created_at set not null;
 alter table public.profiles alter column updated_at set not null;
@@ -468,16 +471,17 @@ grant delete on public.services to authenticated;
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
-security definer set search_path = public
+security definer set search_path = public, pg_temp
 as $$
 begin
   insert into public.profiles (
-    id, display_name, phone, username, normalized_username, email, role
+    id, display_name, phone, address, username, normalized_username, email, role
   )
   values (
     new.id,
-    coalesce(new.raw_user_meta_data->>'display_name', new.raw_user_meta_data->>'username', ''),
+    coalesce(nullif(new.raw_user_meta_data->>'display_name', ''), new.raw_user_meta_data->>'username', ''),
     coalesce(new.raw_user_meta_data->>'phone', ''),
+    coalesce(new.raw_user_meta_data->>'address', ''),
     coalesce(new.raw_user_meta_data->>'username', ''),
     lower(trim(coalesce(new.raw_user_meta_data->>'username', ''))),
     lower(trim(coalesce(new.email, ''))),
@@ -521,6 +525,24 @@ create trigger on_auth_user_email_updated
   for each row
   when (old.email is distinct from new.email)
   execute procedure public.handle_auth_user_email_update();
+
+create or replace function public.is_username_available(p_username text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select nullif(lower(trim(coalesce(p_username, ''))), '') is not null
+    and not exists (
+      select 1
+      from public.profiles
+      where normalized_username = lower(trim(coalesce(p_username, '')))
+    );
+$$;
+
+revoke all on function public.is_username_available(text) from public, anon, authenticated;
+grant execute on function public.is_username_available(text) to anon, authenticated;
 
 drop function if exists public.resolve_login_email(text, text);
 

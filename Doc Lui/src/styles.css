@@ -194,7 +194,7 @@ html.dark .catalog-delete-dialog .logout-confirm-error { color: #fecaca; }
 .medicines-intro, .medicine-purpose { color: #64748b; }
 .medicines-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
 .medicine-card { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid #dcfce7; border-radius: 16px; padding: 0 20px 20px; background: #fff; box-shadow: 0 16px 40px rgba(22, 101, 52, .08); }
-.medicine-image { display: block; width: calc(100% + 40px); height: 200px; margin: 0 -20px 18px; object-fit: contain; background: #fff; }
+.medicine-image { display: block; flex: 0 0 auto; width: calc(100% + 40px); max-width: none; height: 200px; margin: 0 -20px 18px; object-fit: contain; background: #fff; }
 .medicine-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .medicine-name { font-size: 17px; font-weight: 800; line-height: 1.4; }
 .medicine-status { flex: 0 0 auto; border-radius: 999px; padding: 5px 9px; font-size: 11px; font-weight: 800; }
@@ -501,11 +501,15 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
   padding: 10px 12px;
   border: 0;
   border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
   background: transparent;
   color: inherit;
   text-align: left;
   font: inherit;
 }
+.account-menu-icon { width: 18px; height: 18px; flex: 0 0 18px; }
 .account-menu a:hover, .account-menu button:hover { background: #f0fdf4; }
 .account-menu button:last-child { color: #b91c1c; }
 .nav-auth-button {

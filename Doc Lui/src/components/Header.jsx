@@ -181,16 +181,28 @@ function Header({ logo }) {
       {menuOpen && access && (
         <div className="account-menu" id="account-menu">
           <button
+            className="account-menu-item"
             type="button"
             onClick={() => {
               setMenuOpen(false);
               setProfileOpen(true);
             }}
           >
-            Profile
+            <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+            <span>Profile</span>
           </button>
-          <Link to="/requests.html">{access.role === "admin" ? "Request dashboard" : "My Requests"}</Link>
+          <Link className="account-menu-item" to="/requests.html">
+            <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <rect x="5" y="4" width="14" height="17" rx="2" />
+              <path d="M9 4.5h6M9 10h6M9 14h6M9 18h3" />
+            </svg>
+            <span>{access.role === "admin" ? "Request" : "My Requests"}</span>
+          </Link>
           <button
+            className="account-menu-item"
             type="button"
             onClick={() => {
               setMenuOpen(false);
@@ -198,7 +210,11 @@ function Header({ logo }) {
               setLogoutOpen(true);
             }}
           >
-            Log out
+            <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M10 17l5-5-5-5M15 12H3" />
+              <path d="M12 3h6a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-6" />
+            </svg>
+            <span>Log out</span>
           </button>
         </div>
       )}
@@ -255,7 +271,7 @@ function Header({ logo }) {
           </div>
           <h2 id="logout-confirm-title">Confirm Logout</h2>
           <p id="logout-confirm-description">
-            Are you sure you want to log out of your account? You will need to sign in again to access the system.
+            Are you sure you want to log out of your account? You will need to log in again to access the system.
           </p>
           {logoutError && <p className="logout-confirm-error" role="alert">{logoutError}</p>}
           <div className="logout-confirm-actions">

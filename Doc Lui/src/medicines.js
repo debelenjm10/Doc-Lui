@@ -8,6 +8,23 @@ function isMissingImagePathColumn(error) {
     && /image_path/i.test(error.message ?? "");
 }
 
+async function verifyMedicineAdminSession() {
+  const { data: authData, error: authError } = await supabase.auth.getUser();
+  if (authError) throw new Error(`Unable to verify your admin session: ${authError.message}`);
+  if (!authData.user) throw new Error("Your admin session has expired. Log out and sign in again.");
+
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+
+  if (profileError) throw new Error(`Unable to verify your admin role: ${profileError.message}`);
+  if (profile?.role !== "admin") {
+    throw new Error("Your signed-in Supabase profile is not an admin. Verify its role in Supabase.");
+  }
+}
+
 export async function fetchMedicines() {
   let { data, error } = await supabase
     .from("medicines")
@@ -40,6 +57,7 @@ export async function updateMedicineAvailability(id, availability) {
 }
 
 export async function createMedicine({ name, purpose, imageFile }) {
+  await verifyMedicineAdminSession();
   const imagePath = await uploadCatalogImage(imageFile, "medicines");
   try {
     const { data, error } = await supabase
@@ -53,6 +71,9 @@ export async function createMedicine({ name, purpose, imageFile }) {
       .select(`${medicineColumns}${imagePath ? ", image_path" : ""}`)
       .single();
 
+    if (error?.code === "42501" || /row-level security/i.test(error?.message ?? "")) {
+      throw new Error("Supabase blocked the medicine insert. Run the updated supabase-medicines.sql and verify your signed-in profile has the admin role.");
+    }
     if (error) throw new Error(error.message);
     return data;
   } catch (saveError) {

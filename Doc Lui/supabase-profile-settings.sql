@@ -10,6 +10,7 @@ alter table public.profiles
 
 update public.profiles p
 set
+  address = coalesce(p.address, ''),
   username = coalesce(
     nullif(p.username, ''),
     nullif(u.raw_user_meta_data->>'username', ''),
@@ -28,6 +29,8 @@ from auth.users u
 where p.id = u.id;
 
 alter table public.profiles
+  alter column address set default '',
+  alter column address set not null,
   alter column normalized_username set default '',
   alter column normalized_username set not null,
   alter column email set default '',
@@ -56,7 +59,7 @@ grant update (address, phone, username, normalized_username, updated_at)
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
-security definer set search_path = public
+security definer set search_path = public, pg_temp
 as $$
 begin
   insert into public.profiles (
@@ -110,5 +113,23 @@ create trigger on_auth_user_email_updated
   for each row
   when (old.email is distinct from new.email)
   execute procedure public.handle_auth_user_email_update();
+
+create or replace function public.is_username_available(p_username text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select nullif(lower(trim(coalesce(p_username, ''))), '') is not null
+    and not exists (
+      select 1
+      from public.profiles
+      where normalized_username = lower(trim(coalesce(p_username, '')))
+    );
+$$;
+
+revoke all on function public.is_username_available(text) from public, anon, authenticated;
+grant execute on function public.is_username_available(text) to anon, authenticated;
 
 commit;

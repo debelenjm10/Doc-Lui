@@ -156,7 +156,7 @@ function Login({ modal = false, open = false, onClose = () => {}, onAuthenticate
           setEmail("");
           setClientPassword("");
           setClientConfirmPassword("");
-          setStatus("Account created. Check your email for a confirmation link, then log in.");
+          setStatus("Account created, but this Supabase project still requires email confirmation. To allow clients to log in without a link, disable email confirmations in Supabase Auth settings.");
           return;
         }
         finishAuthentication(account);

@@ -137,10 +137,10 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
   }, [access?.role, editingId]);
 
   useEffect(() => {
-    if (!saved || modal) return undefined;
-    const timer = window.setTimeout(() => navigate("/requests.html"), 700);
+    if (!saved) return undefined;
+    const timer = window.setTimeout(() => navigate("/requests.html", { replace: true }), 700);
     return () => window.clearTimeout(timer);
-  }, [saved, navigate, modal]);
+  }, [saved, navigate]);
 
   const updateField = event => {
     const { name, value } = event.target;

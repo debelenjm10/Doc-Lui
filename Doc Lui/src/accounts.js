@@ -26,7 +26,7 @@ function authErrorMessage(error) {
     return "Too many email requests were made. Please wait before trying again.";
   }
   if (normalizedMessage.includes("database error saving new user")) {
-    return "Supabase could not save the new account profile. Please try again later or contact the clinic.";
+    return "Supabase's account profile trigger failed. Run the updated supabase-profile-settings.sql in the SQL Editor, then try again. If the migration is already applied and the username is unique, check the Supabase Auth logs for the trigger error.";
   }
   if (
     error?.code === "23505"
@@ -178,6 +178,17 @@ export async function createAccount({ role, username, email = "", password }) {
   if (!normalizedEmail || !normalizedEmail.includes("@")) {
     throw new Error("Enter an email address for your account.");
   }
+
+  const { data: usernameAvailable, error: usernameError } = await supabase.rpc("is_username_available", {
+    p_username: cleanUsername
+  });
+  if (usernameError) {
+    if (usernameError.code === "PGRST202" || /is_username_available/i.test(usernameError.message ?? "")) {
+      throw new Error("Run the updated supabase-profile-settings.sql in the SQL Editor to enable username validation.");
+    }
+    throw new Error(authErrorMessage(usernameError));
+  }
+  if (!usernameAvailable) throw new Error("That username is already in use. Please choose another one.");
 
   const { data, error } = await supabase.auth.signUp({
     email: normalizedEmail,
