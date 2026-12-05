@@ -64,17 +64,20 @@ export function writeLocalAppointments(appointments) {
   localStorage.setItem(appointmentKey, JSON.stringify(appointments));
 }
 
-export async function writeAppointments(appointments) {
-  const normalized = appointments.map(item => ({
-    ...item,
-    id: uuidPattern.test(String(item.id ?? "")) ? item.id : createAppointmentId()
-  }));
-  await syncAppointments(normalized);
-  writeLocalAppointments(normalized);
+export async function saveAppointment(appointment) {
+  const normalized = {
+    ...appointment,
+    id: uuidPattern.test(String(appointment.id ?? "")) ? appointment.id : createAppointmentId()
+  };
+  await syncAppointments([normalized]);
   return normalized;
 }
 
 export async function syncAppointments(appointments) {
+  const normalized = appointments.map(item => ({
+    ...item,
+    id: uuidPattern.test(String(item.id ?? "")) ? item.id : createAppointmentId()
+  }));
   const { user } = await apiRequest("/auth/session");
   if (!user) throw new Error("Your session has expired. Log in again before saving appointments.");
   if (appointments.length === 0) return;
@@ -85,7 +88,7 @@ export async function syncAppointments(appointments) {
     for (const service of services) serviceIds.set(service.title.trim().toLowerCase(), service.id);
   }
 
-  const rows = appointments.flatMap(item => {
+  const rows = normalized.flatMap(item => {
     const clientId = item.clientId
       || (normalizeEmail(item.email) === normalizeEmail(user.email) ? user.id : null);
     if (user.role !== "admin" && clientId !== user.id) return [];
@@ -143,25 +146,15 @@ export async function migrateLocalAppointments() {
   const remoteByFingerprint = new Map(
     remoteAppointments.map(item => [appointmentFingerprint(item), item])
   );
-  const matchedRemoteIds = new Set();
-  const mergedAppointments = localAppointments.map(local => {
+  const appointmentsToMigrate = localAppointments.filter(local => {
     const remote = remoteById.get(String(local.id))
       ?? remoteByFingerprint.get(appointmentFingerprint(local));
-    if (!remote) return local;
-    matchedRemoteIds.add(String(remote.id));
-    return {
-      ...local,
-      ...remote,
-      id: remote.id,
-      clientId: remote.clientId ?? local.clientId,
-      serviceId: remote.serviceId ?? local.serviceId
-    };
+    if (!remote) return true;
+    return false;
   });
 
-  for (const remote of remoteAppointments) {
-    if (!matchedRemoteIds.has(String(remote.id))) mergedAppointments.push(remote);
-  }
-  await writeAppointments(mergedAppointments);
+  await syncAppointments(appointmentsToMigrate);
+  await refreshAppointments();
 }
 
 export async function deleteRemoteAppointment(id) {

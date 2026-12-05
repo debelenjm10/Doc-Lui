@@ -616,6 +616,7 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
 .logout-confirm-submit { background: #b91c1c; color: #fff; }
 .logout-confirm-submit:hover { background: #991b1b; }
 .logout-confirm-submit svg { width: 19px; height: 19px; }
+.request-cancel-dialog .logout-confirm-error { color: #b91c1c; }
 html.dark .site-header { background: rgba(2,6,23,.45); backdrop-filter: blur(12px); }
 html.dark .site-footer { border-color: #1e293b; background: rgba(2,6,23,.95); }
 html.dark .menu-button, html.dark .theme-toggle { border-color: #334155; background: #0f172a; color: #4ade80; }
@@ -636,6 +637,7 @@ html.dark .logout-confirm-dialog h2 { color: #f8fafc; }
 html.dark .logout-confirm-dialog > p:not(.logout-confirm-error) { color: #94a3b8; }
 html.dark .logout-confirm-actions .logout-confirm-cancel { border-color: #3f3f4a; background: transparent; color: #cbd5e1; }
 html.dark .logout-confirm-cancel:hover { background: #20202a; color: #fff; }
+html.dark .request-cancel-dialog .logout-confirm-error { color: #fecaca; }
 @media (max-width: 520px) {
   .logout-confirm-dialog { padding: 28px 22px 24px; }
   .logout-confirm-dialog h2 { font-size: 24px; }
@@ -748,6 +750,10 @@ html.dark .top-nav a:hover { color: #86efac; }
 .login-success { background: #f0fdf4; color: #166534; }
 .login-status { background: #eff6ff; color: #1d4ed8; }
 .request-client-message { background: #eff6ff; color: #1d4ed8; }
+.request-client-message.status-accepted { background: #dcfce7; color: #166534; }
+.request-client-message.status-declined { background: #fee2e2; color: #b91c1c; }
+.request-client-message.status-rescheduled { background: #dbeafe; color: #1d4ed8; }
+.request-client-message.status-cancelled { background: #e2e8f0; color: #334155; }
 .request-accept { background: #dcfce7; color: #166534; }
 .request-accept:hover { background: #bbf7d0; }
 .request-decline { background: #fef2f2; color: #b91c1c; }
@@ -789,6 +795,10 @@ html.dark .login-error { background: #450a0a; color: #fecaca; }
 html.dark .login-success { background: #052e16; color: #bbf7d0; }
 html.dark .login-status { background: #172554; color: #bfdbfe; }
 html.dark .request-client-message { background: #172554; color: #bfdbfe; }
+html.dark .request-client-message.status-accepted { background: #052e16; color: #bbf7d0; }
+html.dark .request-client-message.status-declined { background: #450a0a; color: #fecaca; }
+html.dark .request-client-message.status-rescheduled { background: #172554; color: #bfdbfe; }
+html.dark .request-client-message.status-cancelled { background: #334155; color: #e2e8f0; }
 html.dark .request-accept { background: #052e16; color: #bbf7d0; }
 html.dark .request-accept:hover { background: #14532d; }
 html.dark .request-decline { background: #450a0a; color: #fecaca; }

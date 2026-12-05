@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { createAppointmentId, readAppointments, writeAppointments } from "../appointments";
+import {
+  createAppointmentId,
+  readAppointments,
+  saveAppointment,
+  writeLocalAppointments
+} from "../appointments";
 import { readAccess } from "../access";
 import { fetchBookingContactInfo } from "../accounts";
 import { fetchServices } from "../services";
@@ -177,12 +182,12 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
         status: previous?.status || "Pending",
         createdAt: previous?.createdAt || new Date().toISOString()
       };
+      const savedAppointment = await saveAppointment(record);
       const updatedAppointments = editingId
-        ? appointments.map(item => item.id === id ? record : item)
-        : [...appointments, record];
-
-      const savedAppointments = await writeAppointments(updatedAppointments);
-      setAppointments(savedAppointments);
+        ? appointments.map(item => item.id === id ? savedAppointment : item)
+        : [...appointments, savedAppointment];
+      writeLocalAppointments(updatedAppointments);
+      setAppointments(updatedAppointments);
       setStorageError("");
       setSaved(true);
     } catch (error) {

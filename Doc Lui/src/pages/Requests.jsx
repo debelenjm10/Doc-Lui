@@ -8,7 +8,6 @@ import {
   readAppointments,
   refreshAppointments,
   updateRemoteAppointmentStatus,
-  writeAppointments,
   writeLocalAppointments
 } from "../appointments";
 import { readAccess } from "../access";
@@ -47,9 +46,12 @@ function Requests() {
   const [dateSort, setDateSort] = useState("soonest");
   const [savingAppointmentId, setSavingAppointmentId] = useState(null);
   const [cancellingAppointmentId, setCancellingAppointmentId] = useState(null);
+  const [pendingCancellation, setPendingCancellation] = useState(null);
+  const [cancelError, setCancelError] = useState("");
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const cancelDialogRef = useRef(null);
   const deleteDialogRef = useRef(null);
 
   useEffect(() => {
@@ -57,6 +59,11 @@ function Requests() {
       .then(setAppointments)
       .catch(saveError => setError(saveError.message));
   }, []);
+
+  useEffect(() => {
+    const dialog = cancelDialogRef.current;
+    if (pendingCancellation && dialog && !dialog.open) dialog.showModal();
+  }, [pendingCancellation]);
 
   useEffect(() => {
     const dialog = deleteDialogRef.current;
@@ -128,15 +135,31 @@ function Requests() {
     }
   };
 
-  const cancelClientAppointment = async appointment => {
-    if (appointment.status !== "Pending" || appointment.appointmentDate < todayString()) return;
-    const confirmed = window.confirm(
-      "Cancel this pending request? It will remain in your appointment history as Cancelled."
-    );
-    if (!confirmed || cancellingAppointmentId) return;
+  const openCancelConfirmation = appointment => {
+    if (appointment.status !== "Pending" || appointment.appointmentDate < todayString() || cancellingAppointmentId) return;
+    setCancelError("");
+    setPendingCancellation(appointment);
+  };
+
+  const closeCancelConfirmation = () => {
+    if (cancellingAppointmentId) return;
+    cancelDialogRef.current?.close();
+    setPendingCancellation(null);
+    setCancelError("");
+  };
+
+  const cancelClientAppointment = async () => {
+    const appointment = pendingCancellation;
+    if (
+      !appointment
+      || appointment.status !== "Pending"
+      || appointment.appointmentDate < todayString()
+      || cancellingAppointmentId
+    ) return;
     setCancellingAppointmentId(appointment.id);
     setError("");
     setNotice("");
+    setCancelError("");
     try {
       const response = await cancelRemoteAppointment(appointment.id);
       const updated = {
@@ -153,8 +176,10 @@ function Requests() {
         message += ` Browser cache update failed: ${cacheError.message}`;
       }
       setNotice(message);
+      setPendingCancellation(null);
+      cancelDialogRef.current?.close();
     } catch (saveError) {
-      setError(`Unable to cancel the appointment: ${saveError.message}`);
+      setCancelError(`Unable to cancel the appointment: ${saveError.message}`);
     } finally {
       setCancellingAppointmentId(null);
     }
@@ -163,16 +188,20 @@ function Requests() {
   const deleteAppointment = async () => {
     if (!isAdmin || !pendingDelete || deleting) return;
     const id = pendingDelete.id;
-    const next = appointments.filter(item => item.id !== id);
     setDeleting(true);
     setDeleteError("");
     try {
-      const savedAppointments = await writeAppointments(next);
       await deleteRemoteAppointment(id);
-      setAppointments(savedAppointments);
+      const next = appointments.filter(item => item.id !== id);
+      setAppointments(next);
       setError("");
       setPendingDelete(null);
       deleteDialogRef.current?.close();
+      try {
+        writeLocalAppointments(next);
+      } catch (cacheError) {
+        setError(`Appointment was deleted, but the browser cache could not be updated: ${cacheError.message}`);
+      }
     } catch (saveError) {
       setDeleteError(`Unable to delete the appointment: ${saveError.message}`);
     } finally {
@@ -321,7 +350,7 @@ function Requests() {
                     )}
                   </div>
                   {!isAdmin && appointment.adminMessage && (
-                    <p className="request-client-message mt-3 rounded-lg px-3 py-2 text-sm" role="status">
+                    <p className={`request-client-message status-${status.toLowerCase()} mt-3 rounded-lg px-3 py-2 text-sm`} role="status">
                       {appointment.adminMessage}
                     </p>
                   )}
@@ -418,7 +447,7 @@ function Requests() {
                             className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
                             type="button"
                             disabled={cancellingAppointmentId === appointment.id}
-                            onClick={() => cancelClientAppointment(appointment)}
+                            onClick={() => openCancelConfirmation(appointment)}
                           >
                             {cancellingAppointmentId === appointment.id ? "Cancelling..." : "Cancel request"}
                           </button>
@@ -494,6 +523,66 @@ function Requests() {
               </button>
             </div>
           </div>
+        )}
+      </dialog>
+      <dialog
+        className="logout-confirm-dialog request-cancel-dialog"
+        ref={cancelDialogRef}
+        aria-labelledby="request-cancel-title"
+        aria-describedby="request-cancel-description"
+        onCancel={event => {
+          event.preventDefault();
+          closeCancelConfirmation();
+        }}
+        onClick={event => {
+          if (event.target === event.currentTarget) closeCancelConfirmation();
+        }}
+        onClose={() => {
+          setPendingCancellation(null);
+          setCancelError("");
+        }}
+      >
+        {pendingCancellation && (
+          <>
+            <button
+              className="logout-confirm-close"
+              type="button"
+              aria-label="Close cancellation confirmation"
+              onClick={closeCancelConfirmation}
+              disabled={Boolean(cancellingAppointmentId)}
+            >
+              ×
+            </button>
+            <div className="logout-confirm-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m9 9 6 6m0-6-6 6" />
+              </svg>
+            </div>
+            <h2 id="request-cancel-title">Cancel appointment request?</h2>
+            <p id="request-cancel-description">
+              Cancel the pending request for {pendingCancellation.petName || "this pet"}? It will remain in your appointment history as Cancelled.
+            </p>
+            {cancelError && <p className="logout-confirm-error" role="alert">{cancelError}</p>}
+            <div className="logout-confirm-actions">
+              <button
+                className="logout-confirm-cancel"
+                type="button"
+                onClick={closeCancelConfirmation}
+                disabled={Boolean(cancellingAppointmentId)}
+              >
+                Keep request
+              </button>
+              <button
+                className="logout-confirm-submit"
+                type="button"
+                onClick={cancelClientAppointment}
+                disabled={Boolean(cancellingAppointmentId)}
+              >
+                {cancellingAppointmentId ? "Cancelling..." : "Cancel request"}
+              </button>
+            </div>
+          </>
         )}
       </dialog>
     </main>
