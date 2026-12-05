@@ -758,6 +758,7 @@ html.dark .top-nav a:hover { color: #86efac; }
 .request-status.status-accepted { background: #dcfce7; color: #166534; }
 .request-status.status-declined { background: #fee2e2; color: #b91c1c; }
 .request-status.status-rescheduled { background: #dbeafe; color: #1d4ed8; }
+.request-status.status-cancelled { background: #e2e8f0; color: #334155; }
 
 html.dark .login-card { background: #0f172a; }
 html.dark .login-dialog { border-color: #334155; background: #0f172a; color: #f8fafc; }
@@ -797,6 +798,7 @@ html.dark .request-reschedule:hover { background: #1e3a8a; }
 html.dark .request-status.status-accepted { background: #052e16; color: #bbf7d0; }
 html.dark .request-status.status-declined { background: #450a0a; color: #fecaca; }
 html.dark .request-status.status-rescheduled { background: #172554; color: #bfdbfe; }
+html.dark .request-status.status-cancelled { background: #334155; color: #e2e8f0; }
 
 .hero-section {
   width: min(1152px, calc(100% - 40px));
@@ -1044,7 +1046,7 @@ html.dark .skeleton-booking { background: #0f172a; }
   .nav-container { height: auto; min-height: 72px; flex-wrap: wrap; padding-top: 8px; }
   .brand { flex: 1; gap: 8px; }
   .brand img { width: 40px; height: 40px; }
-  .top-nav { position: static; order: 3; width: fit-content; max-width: 100%; margin: 0 auto; justify-content: center; gap: clamp(12px, 5vw, 28px); transform: none; }
+  .top-nav { position: static; order: 3; width: fit-content; max-width: 100%; margin: 0 auto; justify-content: center; gap: clamp(8px, 3vw, 12px); transform: none; }
   .nav-actions { order: 2; }
   .hero-section { width: min(100% - 32px, 1152px); grid-template-columns: 1fr; padding-top: 32px; }
   .hero-copy h1 { font-size: 40px; }
@@ -1072,4 +1074,9 @@ html.dark .skeleton-booking { background: #0f172a; }
   .skeleton-booking-image { display: none; }
   .skeleton-booking-form { padding: 24px; }
   .skeleton-request-card { height: 250px; }
+}
+
+@media (max-width: 360px) {
+  html { scrollbar-gutter: auto; }
+  body { min-width: 0; }
 }

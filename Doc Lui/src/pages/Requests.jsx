@@ -2,7 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import cat from "../../assets/cat.jpg";
 import dog from "../../assets/dog.jpg";
-import { deleteRemoteAppointment, readAppointments, refreshAppointments, writeAppointments } from "../appointments";
+import {
+  cancelRemoteAppointment,
+  deleteRemoteAppointment,
+  readAppointments,
+  refreshAppointments,
+  updateRemoteAppointmentStatus,
+  writeAppointments,
+  writeLocalAppointments
+} from "../appointments";
 import { readAccess } from "../access";
 
 function loadRequests() {
@@ -19,12 +27,26 @@ function todayString() {
   return date.toISOString().slice(0, 10);
 }
 
+function appointmentTimeMinutes(value) {
+  const match = String(value ?? "").match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!match) return 0;
+  let hours = Number(match[1]) % 12;
+  if (match[3].toUpperCase() === "PM") hours += 12;
+  return hours * 60 + Number(match[2]);
+}
+
 function Requests() {
   const access = readAccess();
   const [initialState] = useState(loadRequests);
   const [appointments, setAppointments] = useState(initialState.appointments);
   const [error, setError] = useState(initialState.error);
+  const [notice, setNotice] = useState("");
   const [rescheduleTimes, setRescheduleTimes] = useState({});
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [dateSort, setDateSort] = useState("soonest");
+  const [savingAppointmentId, setSavingAppointmentId] = useState(null);
+  const [cancellingAppointmentId, setCancellingAppointmentId] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [deleteError, setDeleteError] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -49,16 +71,92 @@ function Requests() {
       (access.userId && item.clientId === access.userId)
       || String(item.email ?? "").trim().toLowerCase() === access.email
     );
-  const visibleAppointments = roleAppointments;
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  const visibleAppointments = roleAppointments
+    .filter(item => {
+      if (isAdmin && statusFilter !== "All" && (item.status || "Pending") !== statusFilter) return false;
+      if (!normalizedSearch) return true;
+      return [
+        item.ownerName,
+        item.petName,
+        item.petType,
+        item.email,
+        item.service
+      ].some(value => String(value ?? "").toLowerCase().includes(normalizedSearch));
+    })
+    .sort((left, right) => {
+      const dateOrder = String(left.appointmentDate ?? "").localeCompare(String(right.appointmentDate ?? ""));
+      const timeOrder = appointmentTimeMinutes(left.appointmentTime) - appointmentTimeMinutes(right.appointmentTime);
+      const direction = isAdmin && dateSort === "soonest" ? 1 : -1;
+      return (dateOrder || timeOrder) * direction;
+    });
 
-  const updateAppointment = async (id, changes) => {
-    const next = appointments.map(item => item.id === id ? { ...item, ...changes } : item);
+  const updateAppointmentStatus = async (appointment, status, changes = {}) => {
+    if (!isAdmin || savingAppointmentId) return;
+    setSavingAppointmentId(appointment.id);
+    setError("");
+    setNotice("");
     try {
-      const savedAppointments = await writeAppointments(next);
-      setAppointments(savedAppointments);
-      setError("");
+      const response = await updateRemoteAppointmentStatus(appointment.id, {
+        status,
+        appointmentDate: changes.appointmentDate ?? appointment.appointmentDate,
+        appointmentTime: changes.appointmentTime ?? appointment.appointmentTime
+      });
+      const updated = {
+        ...appointment,
+        ...changes,
+        status: response.status,
+        adminMessage: status === "Accepted"
+          ? "Your appointment request has been accepted."
+          : status === "Declined"
+            ? "This appointment request could not be accepted. Please contact the clinic to choose another time."
+            : "The clinic has rescheduled your visit to the date and time shown."
+      };
+      const next = appointments.map(item => item.id === appointment.id ? updated : item);
+      setAppointments(next);
+      let message = response.notification?.message || "Appointment status updated.";
+      try {
+        writeLocalAppointments(next);
+      } catch (cacheError) {
+        message += ` Browser cache update failed: ${cacheError.message}`;
+      }
+      setNotice(message);
     } catch (saveError) {
       setError(`Unable to update the appointment: ${saveError.message}`);
+    } finally {
+      setSavingAppointmentId(null);
+    }
+  };
+
+  const cancelClientAppointment = async appointment => {
+    if (appointment.status !== "Pending" || appointment.appointmentDate < todayString()) return;
+    const confirmed = window.confirm(
+      "Cancel this pending request? It will remain in your appointment history as Cancelled."
+    );
+    if (!confirmed || cancellingAppointmentId) return;
+    setCancellingAppointmentId(appointment.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await cancelRemoteAppointment(appointment.id);
+      const updated = {
+        ...appointment,
+        status: response.status,
+        adminMessage: "Cancelled by client."
+      };
+      const next = appointments.map(item => item.id === appointment.id ? updated : item);
+      setAppointments(next);
+      let message = response.notification?.message || "Appointment request cancelled.";
+      try {
+        writeLocalAppointments(next);
+      } catch (cacheError) {
+        message += ` Browser cache update failed: ${cacheError.message}`;
+      }
+      setNotice(message);
+    } catch (saveError) {
+      setError(`Unable to cancel the appointment: ${saveError.message}`);
+    } finally {
+      setCancellingAppointmentId(null);
     }
   };
 
@@ -83,10 +181,7 @@ function Requests() {
   };
 
   const decideAppointment = (appointment, status) => {
-    const message = status === "Accepted"
-      ? "Your appointment request has been accepted."
-      : "This appointment request could not be accepted. Please contact the clinic to choose another time.";
-    updateAppointment(appointment.id, { status, adminMessage: message });
+    updateAppointmentStatus(appointment, status);
   };
 
   const rescheduleAppointment = appointment => {
@@ -102,11 +197,9 @@ function Requests() {
       setError("Choose a different date or time before rescheduling.");
       return;
     }
-    updateAppointment(appointment.id, {
+    updateAppointmentStatus(appointment, "Rescheduled", {
       appointmentDate: slot.date,
-      appointmentTime: slot.time,
-      status: "Rescheduled",
-      adminMessage: "The clinic has rescheduled your visit to the date and time shown."
+      appointmentTime: slot.time
     });
   };
 
@@ -120,18 +213,72 @@ function Requests() {
             {isAdmin ? "Admin / owner" : "Client portal"}
           </p>
           <h1 className="requests-title mt-2 text-3xl font-black">
-            {isAdmin ? "Appointment requests" : "My appointment requests"}
+            {isAdmin ? "Appointment requests" : "My appointment history"}
           </h1>
         </div>
       </div>
 
+      {isAdmin ? (
+        <div className="request-filters mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1fr)]">
+          <label className="min-w-0 text-xs font-bold">
+            Filter by status
+            <select
+              className="request-reschedule-input mt-1 w-full rounded-lg border px-3 py-2"
+              value={statusFilter}
+              onChange={event => setStatusFilter(event.target.value)}
+            >
+              {["All", "Pending", "Accepted", "Rescheduled", "Declined", "Cancelled"].map(status => (
+                <option key={status}>{status}</option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-0 text-xs font-bold">
+            Search requests
+            <input
+              className="request-reschedule-input mt-1 w-full rounded-lg border px-3 py-2"
+              type="search"
+              value={searchTerm}
+              onChange={event => setSearchTerm(event.target.value)}
+              placeholder="Owner, pet, email, service"
+            />
+          </label>
+          <label className="min-w-0 text-xs font-bold">
+            Sort by appointment date
+            <select
+              className="request-reschedule-input mt-1 w-full rounded-lg border px-3 py-2"
+              value={dateSort}
+              onChange={event => setDateSort(event.target.value)}
+            >
+              <option value="soonest">Soonest first</option>
+              <option value="latest">Latest first</option>
+            </select>
+          </label>
+        </div>
+      ) : (
+        <p className="requests-empty-message mt-4 text-sm">
+          Pending requests can be edited, and future pending requests can be cancelled here. Contact the clinic to change accepted or rescheduled visits.
+        </p>
+      )}
+
+      {isAdmin && (
+        <p className="requests-empty-message mt-3 text-sm" role="status">
+          Showing {visibleAppointments.length} of {roleAppointments.length} appointment requests.
+        </p>
+      )}
+
+      {notice && <p className="request-client-message mt-4 rounded-xl px-4 py-3 text-sm font-bold" role="status">{notice}</p>}
       {error && <p className="requests-error mt-5 rounded-xl px-4 py-3 text-sm font-bold" role="alert">{error}</p>}
 
       <div className="mt-7 grid gap-4 md:grid-cols-2">
-        {visibleAppointments.map((appointment, index) => {
+        {visibleAppointments.map(appointment => {
+          const index = roleAppointments.findIndex(item => item.id === appointment.id);
           const petType = String(appointment.petType ?? "").trim().toLowerCase();
           const petImage = petType === "cat" ? cat : petType === "dog" ? dog : null;
           const status = appointment.status || "Pending";
+          const canAdminReschedule = ["Pending", "Accepted", "Rescheduled"].includes(status);
+          const canClientCancel = !isAdmin
+            && status === "Pending"
+            && appointment.appointmentDate >= todayString();
           const rescheduleSlot = rescheduleTimes[appointment.id] ?? {
             date: appointment.appointmentDate,
             time: appointment.appointmentTime
@@ -181,20 +328,26 @@ function Requests() {
                   {isAdmin ? (
                     <div className="request-admin-actions mt-4">
                       <div className="flex flex-wrap gap-2">
-                        <button
-                          className="request-accept rounded-lg px-3 py-2 text-xs font-bold"
-                          type="button"
-                          onClick={() => decideAppointment(appointment, "Accepted")}
-                        >
-                          Accept
-                        </button>
-                        <button
-                          className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
-                          type="button"
-                          onClick={() => decideAppointment(appointment, "Declined")}
-                        >
-                          Decline
-                        </button>
+                        {status === "Pending" && (
+                          <>
+                            <button
+                              className="request-accept rounded-lg px-3 py-2 text-xs font-bold"
+                              type="button"
+                              disabled={savingAppointmentId === appointment.id}
+                              onClick={() => decideAppointment(appointment, "Accepted")}
+                            >
+                              Accept
+                            </button>
+                            <button
+                              className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
+                              type="button"
+                              disabled={savingAppointmentId === appointment.id}
+                              onClick={() => decideAppointment(appointment, "Declined")}
+                            >
+                              Decline
+                            </button>
+                          </>
+                        )}
                         <button
                           className="request-delete rounded-lg px-3 py-2 text-xs font-bold"
                           type="button"
@@ -210,53 +363,66 @@ function Requests() {
                           </svg>
                         </button>
                       </div>
-                      <div className="request-reschedule-form mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-                        <label className="min-w-0 text-xs font-bold">
-                          New date
-                          <input
-                            className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
-                            type="date"
-                            min={todayString()}
-                            value={rescheduleSlot.date ?? ""}
-                            onChange={event => setRescheduleTimes(current => ({
-                              ...current,
-                              [appointment.id]: { ...rescheduleSlot, date: event.target.value }
-                            }))}
-                          />
-                        </label>
-                        <label className="min-w-0 text-xs font-bold">
-                          New time
-                          <select
-                            className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
-                            value={rescheduleSlot.time ?? ""}
-                            onChange={event => setRescheduleTimes(current => ({
-                              ...current,
-                              [appointment.id]: { ...rescheduleSlot, time: event.target.value }
-                            }))}
+                      {canAdminReschedule && (
+                        <div className="request-reschedule-form mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                          <label className="min-w-0 text-xs font-bold">
+                            New date
+                            <input
+                              className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
+                              type="date"
+                              min={todayString()}
+                              value={rescheduleSlot.date ?? ""}
+                              onChange={event => setRescheduleTimes(current => ({
+                                ...current,
+                                [appointment.id]: { ...rescheduleSlot, date: event.target.value }
+                              }))}
+                            />
+                          </label>
+                          <label className="min-w-0 text-xs font-bold">
+                            New time
+                            <select
+                              className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
+                              value={rescheduleSlot.time ?? ""}
+                              onChange={event => setRescheduleTimes(current => ({
+                                ...current,
+                                [appointment.id]: { ...rescheduleSlot, time: event.target.value }
+                              }))}
+                            >
+                              {["9:00 AM", "10:00 AM", "11:00 AM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM"].map(time => (
+                                <option key={time}>{time}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <button
+                            className="request-reschedule w-full whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold sm:col-span-2 xl:col-span-1 xl:w-auto"
+                            type="button"
+                            disabled={savingAppointmentId === appointment.id}
+                            onClick={() => rescheduleAppointment(appointment)}
                           >
-                            {["9:00 AM", "10:00 AM", "11:00 AM", "1:00 PM", "2:00 PM", "3:00 PM", "4:00 PM"].map(time => (
-                              <option key={time}>{time}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <button
-                          className="request-reschedule w-full whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold sm:col-span-2 xl:col-span-1 xl:w-auto"
-                          type="button"
-                          onClick={() => rescheduleAppointment(appointment)}
-                        >
-                          Reschedule
-                        </button>
-                      </div>
+                            {savingAppointmentId === appointment.id ? "Saving..." : "Reschedule"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   ) : (
                     appointment.status === "Pending" || !appointment.status ? (
-                      <div className="mt-4">
+                      <div className="mt-4 flex flex-wrap gap-2">
                         <Link
                           className="request-edit rounded-lg border px-3 py-2 text-xs font-bold hover:border-green-500"
                           to={`/booking.html?edit=${encodeURIComponent(appointment.id)}`}
                         >
                           Edit request
                         </Link>
+                        {canClientCancel && (
+                          <button
+                            className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
+                            type="button"
+                            disabled={cancellingAppointmentId === appointment.id}
+                            onClick={() => cancelClientAppointment(appointment)}
+                          >
+                            {cancellingAppointmentId === appointment.id ? "Cancelling..." : "Cancel request"}
+                          </button>
+                        )}
                       </div>
                     ) : null
                   )}
@@ -268,10 +434,12 @@ function Requests() {
         {visibleAppointments.length === 0 && !error && (
           <div className="requests-empty rounded-2xl border border-dashed p-8 text-center md:col-span-2">
             <p className="requests-empty-title font-bold">
-              No appointments yet
+              {roleAppointments.length > 0 ? "No requests match these filters" : "No appointments yet"}
             </p>
             <p className="requests-empty-message mt-1 text-sm">
-              {isAdmin
+              {roleAppointments.length > 0
+                ? "Try changing the status filter or search terms."
+                : isAdmin
                 ? "Client booking requests will appear here."
                 : "Book a visit with this email address to see your requests here."}
             </p>

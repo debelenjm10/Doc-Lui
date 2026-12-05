@@ -52,6 +52,82 @@ function requireText(value, label, maxLength) {
   return text;
 }
 
+function createSmtpTransporter() {
+  const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD || !SMTP_FROM) {
+    throw new HttpError(503, "Email delivery is not configured. Set the SMTP variables on the server.");
+  }
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: Number(process.env.SMTP_PORT || 587),
+    secure: process.env.SMTP_SECURE === "true",
+    auth: { user: SMTP_USER, pass: SMTP_PASSWORD },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 20000
+  });
+}
+
+async function sendAppointmentNotification(appointment, status, appointmentDate, appointmentTime) {
+  if (!appointment.owner_email) {
+    return { sent: false, message: "Appointment updated, but the client has no email address on file." };
+  }
+
+  const statusMessages = {
+    Accepted: {
+      subject: "Your Doc Lui appointment request was accepted",
+      message: "Your appointment request has been accepted."
+    },
+    Declined: {
+      subject: "Update on your Doc Lui appointment request",
+      message: "Your appointment request could not be accepted. Please contact the clinic to choose another time."
+    },
+    Rescheduled: {
+      subject: "Your Doc Lui appointment was rescheduled",
+      message: "The clinic has rescheduled your visit."
+    },
+    Cancelled: {
+      subject: "Your Doc Lui appointment request was cancelled",
+      message: "Your appointment request has been cancelled."
+    }
+  };
+  const content = statusMessages[status];
+  if (!content) throw new Error(`Unsupported appointment notification status: ${status}`);
+
+  try {
+    const transporter = createSmtpTransporter();
+    await transporter.sendMail({
+      from: process.env.SMTP_FROM,
+      to: appointment.owner_email,
+      subject: content.subject,
+      text: [
+        `Hello ${appointment.owner_name || "there"},`,
+        "",
+        content.message,
+        `Pet: ${appointment.pet_name}`,
+        `Service: ${appointment.service_name}`,
+        `Date: ${appointmentDate}`,
+        `Time: ${appointmentTime}`,
+        "",
+        "Doc Lui Veterinary Clinic"
+      ].join("\n")
+    });
+    return { sent: true, message: "Client notification email sent." };
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 503) {
+      return {
+        sent: false,
+        message: "Appointment updated, but SMTP is not configured, so no client email was sent."
+      };
+    }
+    console.error("Unable to send appointment notification email.", error);
+    return {
+      sent: false,
+      message: "Appointment updated, but the client email could not be sent. Check SMTP settings and server logs."
+    };
+  }
+}
+
 function publicUser(user) {
   return {
     id: user.id,
@@ -263,11 +339,7 @@ app.post("/api/auth/password-reset/request", async (req, res) => {
     return;
   }
 
-  const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
-  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD || !SMTP_FROM) {
-    throw new HttpError(503, "Password-reset email is not configured. Set the SMTP variables on the server.");
-  }
-
+  const transporter = createSmtpTransporter();
   const token = randomBytes(32).toString("hex");
   const tokenHash = hashToken(token);
   const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
@@ -279,12 +351,6 @@ app.post("/api/auth/password-reset/request", async (req, res) => {
 
   const appUrl = process.env.APP_URL || "http://localhost:5173/Doc-Lui/";
   const resetUrl = new URL(`reset-password.html?token=${encodeURIComponent(token)}`, appUrl.endsWith("/") ? appUrl : `${appUrl}/`);
-  const transporter = nodemailer.createTransport({
-    host: SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
-    secure: process.env.SMTP_SECURE === "true",
-    auth: { user: SMTP_USER, pass: SMTP_PASSWORD }
-  });
   try {
     await transporter.sendMail({
       from: SMTP_FROM,
@@ -508,6 +574,20 @@ function sqlTime(value) {
   throw new HttpError(400, "Enter a valid appointment time.");
 }
 
+function validSqlDate(value) {
+  const text = String(value ?? "");
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return false;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return date.toISOString().slice(0, 10) === text;
+}
+
+function localDateString() {
+  const date = new Date();
+  date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+  return date.toISOString().slice(0, 10);
+}
+
 app.get("/api/appointments", requireAuth, async (req, res) => {
   const [rows] = await pool.execute(
     `SELECT id, client_id, owner_name, owner_phone, owner_email, pet_name, pet_type,
@@ -518,6 +598,128 @@ app.get("/api/appointments", requireAuth, async (req, res) => {
     req.user.role === "admin" ? [] : [req.user.id]
   );
   res.json(rows);
+});
+
+app.patch("/api/appointments/:id/status", requireAdmin, async (req, res) => {
+  const id = String(req.params.id ?? "");
+  const status = String(req.body.status ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Enter a valid appointment ID.");
+  if (!["Accepted", "Declined", "Rescheduled"].includes(status)) {
+    throw new HttpError(400, "Choose a supported appointment status.");
+  }
+
+  const connection = await pool.getConnection();
+  let appointment;
+  let appointmentDate;
+  let appointmentTime;
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT id, owner_name, owner_email, pet_name, service_name, appointment_date, appointment_time, status
+       FROM appointments WHERE id = ? FOR UPDATE`,
+      [id]
+    );
+    appointment = rows[0];
+    if (!appointment) throw new HttpError(404, "Appointment not found.");
+    if (["Declined", "Cancelled"].includes(appointment.status)) {
+      throw new HttpError(409, "This appointment request is already closed.");
+    }
+    if (["Accepted", "Declined"].includes(status) && appointment.status !== "Pending") {
+      throw new HttpError(409, "Only pending requests can be accepted or declined.");
+    }
+
+    appointmentDate = String(appointment.appointment_date);
+    appointmentTime = String(appointment.appointment_time);
+    if (status === "Rescheduled") {
+      const requestedDate = String(req.body.appointment_date ?? "");
+      if (!validSqlDate(requestedDate) || requestedDate < localDateString()) {
+        throw new HttpError(400, "Choose a valid date that is not in the past.");
+      }
+      appointmentDate = requestedDate;
+      appointmentTime = sqlTime(req.body.appointment_time);
+      if (
+        appointmentDate === String(appointment.appointment_date)
+        && appointmentTime === String(appointment.appointment_time)
+      ) {
+        throw new HttpError(400, "Choose a different date or time before rescheduling.");
+      }
+    }
+    await connection.execute(
+      "UPDATE appointments SET status = ?, appointment_date = ?, appointment_time = ?, admin_message = ? WHERE id = ?",
+      [
+        status,
+        appointmentDate,
+        appointmentTime,
+        status === "Accepted"
+          ? "Your appointment request has been accepted."
+          : status === "Declined"
+            ? "This appointment request could not be accepted. Please contact the clinic to choose another time."
+            : "The clinic has rescheduled your visit to the date and time shown.",
+        id
+      ]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const notification = await sendAppointmentNotification(
+    appointment,
+    status,
+    appointmentDate,
+    appointmentTime
+  );
+  res.json({ ok: true, status, appointmentDate, appointmentTime, notification });
+});
+
+app.patch("/api/appointments/:id/cancel", requireAuth, async (req, res) => {
+  if (req.user.role !== "client") {
+    throw new HttpError(403, "Only clients can cancel their appointment requests.");
+  }
+  const id = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Enter a valid appointment ID.");
+
+  const connection = await pool.getConnection();
+  let appointment;
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute(
+      `SELECT id, owner_name, owner_email, pet_name, service_name, appointment_date,
+              appointment_time, status
+       FROM appointments WHERE id = ? AND client_id = ? FOR UPDATE`,
+      [id, req.user.id]
+    );
+    appointment = rows[0];
+    if (!appointment) throw new HttpError(404, "Appointment not found.");
+    if (appointment.status !== "Pending") {
+      throw new HttpError(409, "Only pending requests can be cancelled online. Contact the clinic about confirmed appointments.");
+    }
+    if (String(appointment.appointment_date) < localDateString()) {
+      throw new HttpError(409, "Past appointments cannot be cancelled online.");
+    }
+
+    await connection.execute(
+      "UPDATE appointments SET status = 'Cancelled', admin_message = 'Cancelled by client.' WHERE id = ?",
+      [id]
+    );
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const notification = await sendAppointmentNotification(
+    appointment,
+    "Cancelled",
+    String(appointment.appointment_date),
+    String(appointment.appointment_time)
+  );
+  res.json({ ok: true, status: "Cancelled", notification });
 });
 
 app.put("/api/appointments", requireAuth, async (req, res) => {
@@ -576,13 +778,8 @@ app.put("/api/appointments", requireAuth, async (req, res) => {
           await connection.execute(
             `UPDATE appointments SET owner_name = ?, owner_phone = ?, owner_email = ?,
              pet_name = ?, pet_type = ?, service_id = ?, service_name = ?, appointment_date = ?,
-             appointment_time = ?, notes = ?, status = ?, admin_message = ? WHERE id = ?`,
-            [
-              ...common,
-              String(appointment.status ?? existing.status).slice(0, 40),
-              String(appointment.admin_message ?? "").slice(0, 1000),
-              id
-            ]
+             appointment_time = ?, notes = ? WHERE id = ?`,
+            [...common, id]
           );
         } else {
           await connection.execute(

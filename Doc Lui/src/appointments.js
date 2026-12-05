@@ -168,6 +168,21 @@ export async function deleteRemoteAppointment(id) {
   await apiRequest(`/appointments/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+export async function updateRemoteAppointmentStatus(id, { status, appointmentDate, appointmentTime }) {
+  return apiRequest(`/appointments/${encodeURIComponent(id)}/status`, {
+    method: "PATCH",
+    body: {
+      status,
+      appointment_date: appointmentDate,
+      appointment_time: appointmentTime
+    }
+  });
+}
+
+export async function cancelRemoteAppointment(id) {
+  return apiRequest(`/appointments/${encodeURIComponent(id)}/cancel`, { method: "PATCH" });
+}
+
 export function createAppointmentId() {
   const cryptoApi = globalThis.crypto;
   if (cryptoApi?.randomUUID) return cryptoApi.randomUUID();

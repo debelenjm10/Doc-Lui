@@ -23,6 +23,12 @@ function Services() {
   const location = useLocation();
 
   useEffect(() => {
+    if (!notice) return undefined;
+    const timer = window.setTimeout(() => setNotice(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
     const syncAccess = () => setIsAdmin(readAccess()?.role === "admin");
     window.addEventListener("doc-lui-access-changed", syncAccess);
     window.addEventListener("storage", syncAccess);
