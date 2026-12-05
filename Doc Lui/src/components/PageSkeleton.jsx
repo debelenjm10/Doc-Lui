@@ -9,6 +9,8 @@ function PageSkeleton({ pathname }) {
       ? "booking"
       : pathname === "/requests.html"
         ? "requests"
+        : pathname === "/medicines.html"
+          ? "medicines"
         : pathname === "/contact.html"
           ? "contact"
           : pathname === "/login.html"
@@ -86,6 +88,20 @@ function PageSkeleton({ pathname }) {
             </div>
             <div className="skeleton-card-grid skeleton-card-grid-two">
               {Array.from({ length: 2 }, (_, index) => <SkeletonBlock className="skeleton-request-card" key={index} />)}
+            </div>
+          </>
+        )}
+
+        {page === "medicines" && (
+          <>
+            <div className="skeleton-page-heading">
+              <div>
+                <SkeletonBlock className="skeleton-eyebrow" />
+                <SkeletonBlock className="skeleton-heading-small" />
+              </div>
+            </div>
+            <div className="skeleton-card-grid skeleton-card-grid-three">
+              {Array.from({ length: 6 }, (_, index) => <SkeletonBlock className="skeleton-medicine-card" key={index} />)}
             </div>
           </>
         )}

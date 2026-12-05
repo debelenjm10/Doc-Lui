@@ -7,6 +7,7 @@ import Booking from "./pages/Booking";
 import Contact from "./pages/Contact";
 import Requests from "./pages/Requests";
 import Services from "./pages/Services";
+import Medicines from "./pages/Medicines";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
 import PageSkeleton from "./components/PageSkeleton";
@@ -42,6 +43,7 @@ function App() {
       "/": "Doc Lui Veterinary Clinic",
       "/index.html": "Doc Lui Veterinary Clinic",
       "/services.html": "Services | Doc Lui",
+      "/medicines.html": "Doc Lui Veterinary Clinic",
       "/booking.html": "Book a Visit | Doc Lui",
       "/requests.html": "Appointment Requests | Doc Lui",
       "/contact.html": "Contact | Doc Lui",
@@ -78,6 +80,7 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/index.html" element={<Home />} />
         <Route path="/services.html" element={<Navigate to="/#services" replace />} />
+        <Route path="/medicines.html" element={<Navigate to="/#medicines" replace />} />
         <Route path="/booking.html" element={<ClientPortal><Booking /></ClientPortal>} />
         <Route path="/requests.html" element={<Requests />} />
         <Route path="/contact.html" element={<Navigate to="/#contact" replace />} />
@@ -128,6 +131,7 @@ function Home() {
     <main>
       <Hero />
       <Services />
+      <Medicines />
       <Contact />
     </main>
   );

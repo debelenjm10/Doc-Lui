@@ -111,10 +111,54 @@ html.dark .requests-error { background: #450a0a; color: #fecaca; }
 
 .services-eyebrow, .service-page-category { color: #15803d; }
 .services-title, .service-page-title { color: #0f172a; }
-.service-page-card { background: #fff; }
+.service-page-card { display: flex; flex-direction: column; background: #fff; }
+.service-page-card > img { flex: 0 0 auto; }
+.service-page-card-content { display: flex; flex: 1; flex-direction: column; }
 .service-page-description, .service-page-empty { color: #64748b; }
 .service-page-link { background: #15803d; color: #fff; }
 .service-page-link:hover { background: #166534; }
+.service-page-link-disabled, .service-page-link-disabled:hover { background: #94a3b8; color: #f8fafc; cursor: not-allowed; }
+.service-page-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.service-page-card-heading .service-page-title { min-width: 0; }
+.service-page-status { flex: 0 0 auto; border-radius: 999px; padding: 5px 9px; background: #fee2e2; color: #991b1b; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.service-page-notice { background: #f0fdf4; color: #166534; }
+.service-admin-control { display: grid; gap: 8px; margin-top: auto; }
+.service-page-card-content > .service-page-link { width: fit-content; max-width: 100%; align-self: flex-start; margin-top: auto; }
+.service-admin-label, .medicine-admin-label { color: #334155; font-size: 12px; font-weight: 700; }
+.availability-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.availability-button { min-height: 36px; border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px 10px; background: #f8fafc; color: #475569; font-size: 12px; font-weight: 700; transition: .15s ease; }
+.availability-button:hover { border-color: #94a3b8; }
+.availability-button:disabled { cursor: wait; opacity: .6; }
+.availability-button-available.is-selected { border-color: #15803d; background: #15803d; color: #fff; }
+.availability-button-unavailable.is-selected { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+.availability-saving { flex-basis: 100%; color: #64748b; font-size: 12px; }
+.catalog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.catalog-add-button, .catalog-submit-button, .catalog-delete-button { min-height: 40px; border: 0; border-radius: 10px; padding: 9px 14px; font-size: 13px; font-weight: 800; }
+.catalog-add-button, .catalog-submit-button { background: #15803d; color: #fff; }
+.catalog-add-button:hover, .catalog-submit-button:hover { background: #166534; }
+.catalog-add-button { flex: 0 0 auto; }
+.catalog-submit-button:disabled, .catalog-delete-button:disabled { cursor: wait; opacity: .65; }
+.catalog-add-form { border: 1px solid #dcfce7; border-radius: 16px; padding: 20px; background: #fff; box-shadow: 0 12px 32px rgba(22, 101, 52, .07); }
+.catalog-form-title { margin-bottom: 16px; color: #0f172a; font-size: 18px; font-weight: 800; }
+.catalog-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.catalog-form-grid label { display: grid; align-content: start; gap: 6px; color: #334155; font-size: 12px; font-weight: 700; }
+.catalog-form-wide { grid-column: 1 / -1; }
+.catalog-form-grid input, .catalog-form-grid textarea { width: 100%; border: 1px solid #cbd5e1; border-radius: 9px; padding: 10px 12px; background: #fff; color: #1e293b; font: inherit; font-size: 14px; }
+.catalog-form-grid textarea { resize: vertical; }
+.catalog-image-field { grid-column: 1 / -1; display: grid; gap: 8px; color: #334155; font-size: 12px; font-weight: 700; }
+.catalog-image-field label span, .catalog-image-help { color: #64748b; font-size: 12px; font-weight: 500; }
+.catalog-image-field input { padding: 8px; }
+.catalog-image-preview { display: flex; align-items: center; gap: 12px; }
+.catalog-image-preview img { width: 96px; height: 72px; border: 1px solid #cbd5e1; border-radius: 8px; object-fit: contain; background: #fff; }
+.catalog-image-preview button { color: #b91c1c; font-size: 12px; font-weight: 700; }
+.catalog-image-error { color: #b91c1c; font-size: 12px; }
+.catalog-submit-button { margin-top: 16px; }
+.catalog-delete-button { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; }
+.catalog-delete-button:hover { background: #fee2e2; }
+.catalog-delete-dialog .logout-confirm-icon { background: #fef2f2; color: #b91c1c; }
+.catalog-delete-dialog .catalog-delete-confirm { background: #b91c1c; }
+.catalog-delete-dialog .catalog-delete-confirm:hover { background: #991b1b; }
+.catalog-delete-dialog .logout-confirm-error { margin: -16px 0 20px; color: #b91c1c; }
 
 html.dark .services-eyebrow, html.dark .service-page-category { color: #4ade80; }
 html.dark .services-title, html.dark .service-page-title { color: #f8fafc; }
@@ -122,6 +166,61 @@ html.dark .service-page-card { background: #0f172a; }
 html.dark .service-page-description, html.dark .service-page-empty { color: #cbd5e1; }
 html.dark .service-page-link { background: #15803d; color: #fff; }
 html.dark .service-page-link:hover { background: #166534; }
+html.dark .service-page-link-disabled, html.dark .service-page-link-disabled:hover { background: #475569; color: #e2e8f0; }
+html.dark .service-page-status { background: #450a0a; color: #fecaca; }
+html.dark .service-page-notice { background: #052e16; color: #bbf7d0; }
+html.dark .service-admin-label, html.dark .medicine-admin-label { color: #e2e8f0; }
+html.dark .availability-button { border-color: #475569; background: #1e293b; color: #cbd5e1; }
+html.dark .availability-button:hover { border-color: #64748b; }
+html.dark .availability-button-available.is-selected { border-color: #15803d; background: #15803d; color: #fff; }
+html.dark .availability-button-unavailable.is-selected { border-color: #b91c1c; background: #b91c1c; color: #fff; }
+html.dark .availability-saving { color: #cbd5e1; }
+html.dark .catalog-add-form { border-color: #334155; background: #0f172a; }
+html.dark .catalog-form-title { color: #f8fafc; }
+html.dark .catalog-form-grid label { color: #e2e8f0; }
+html.dark .catalog-form-grid input, html.dark .catalog-form-grid textarea { border-color: #475569; background: #1e293b; color: #e2e8f0; }
+html.dark .catalog-image-field { color: #e2e8f0; }
+html.dark .catalog-image-field label span, html.dark .catalog-image-help { color: #94a3b8; }
+html.dark .catalog-image-preview img { border-color: #475569; }
+html.dark .catalog-image-error { color: #fecaca; }
+html.dark .catalog-delete-button { border-color: #7f1d1d; background: #450a0a; color: #fecaca; }
+html.dark .catalog-delete-button:hover { background: #7f1d1d; }
+html.dark .catalog-delete-dialog .logout-confirm-icon { background: #450a0a; color: #fecaca; }
+html.dark .catalog-delete-dialog .logout-confirm-error { color: #fecaca; }
+
+.medicines-page { color: #1e293b; }
+.medicines-eyebrow { color: #15803d; }
+.medicines-title, .medicine-name { color: #0f172a; }
+.medicines-intro, .medicine-purpose { color: #64748b; }
+.medicines-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+.medicine-card { display: flex; min-width: 0; flex-direction: column; overflow: hidden; border: 1px solid #dcfce7; border-radius: 16px; padding: 0 20px 20px; background: #fff; box-shadow: 0 16px 40px rgba(22, 101, 52, .08); }
+.medicine-image { display: block; width: calc(100% + 40px); height: 200px; margin: 0 -20px 18px; object-fit: contain; background: #fff; }
+.medicine-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.medicine-name { font-size: 17px; font-weight: 800; line-height: 1.4; }
+.medicine-status { flex: 0 0 auto; border-radius: 999px; padding: 5px 9px; font-size: 11px; font-weight: 800; }
+.medicine-status-available { background: #dcfce7; color: #166534; }
+.medicine-status-unavailable { background: #fee2e2; color: #991b1b; }
+.medicine-purpose { margin-top: 12px; font-size: 14px; line-height: 1.6; }
+.medicine-admin-control { display: grid; gap: 8px; margin-top: auto; padding-top: 18px; }
+.medicines-error { background: #fef2f2; color: #b91c1c; }
+.medicines-notice { background: #f0fdf4; color: #166534; }
+.medicines-empty { grid-column: 1 / -1; color: #64748b; }
+.medicine-card-skeleton { display: grid; align-content: start; gap: 14px; min-height: 188px; }
+.medicine-skeleton-name { width: 70%; height: 22px; }
+.medicine-skeleton-line { height: 14px; }
+.medicine-skeleton-line-short { width: 72%; }
+.medicine-skeleton-status { width: 94px; height: 27px; margin-top: 8px; border-radius: 999px; }
+
+html.dark .medicines-page { color: #e2e8f0; }
+html.dark .medicines-eyebrow { color: #4ade80; }
+html.dark .medicines-title, html.dark .medicine-name { color: #f8fafc; }
+html.dark .medicines-intro, html.dark .medicine-purpose, html.dark .medicines-empty { color: #cbd5e1; }
+html.dark .medicine-card { border-color: #334155; background: #0f172a; }
+html.dark .medicine-image { background: #fff; }
+html.dark .medicine-status-available { background: #14532d; color: #bbf7d0; }
+html.dark .medicine-status-unavailable { background: #450a0a; color: #fecaca; }
+html.dark .medicines-error { background: #450a0a; color: #fecaca; }
+html.dark .medicines-notice { background: #052e16; color: #bbf7d0; }
 
 .booking-dialog {
   width: min(1120px, calc(100% - 32px));
@@ -478,8 +577,8 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: #f0fdf4;
-  color: #15803d;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 .logout-confirm-icon svg { width: 25px; height: 25px; }
 .logout-confirm-dialog h2 { margin: 0; color: #0f172a; font-size: 28px; font-weight: 850; line-height: 1.2; }
@@ -509,8 +608,8 @@ html.dark .contact-faq-answer { color: #cbd5e1; }
 .logout-confirm-actions button:disabled, .logout-confirm-close:disabled { cursor: wait; opacity: .7; }
 .logout-confirm-actions .logout-confirm-cancel { border-color: #cbd5e1; background: #fff; color: #475569; }
 .logout-confirm-cancel:hover { background: #f8fafc; color: #0f172a; }
-.logout-confirm-submit { background: #15803d; color: #fff; }
-.logout-confirm-submit:hover { background: #166534; }
+.logout-confirm-submit { background: #b91c1c; color: #fff; }
+.logout-confirm-submit:hover { background: #991b1b; }
 .logout-confirm-submit svg { width: 19px; height: 19px; }
 html.dark .site-header { background: rgba(2,6,23,.45); backdrop-filter: blur(12px); }
 html.dark .site-footer { border-color: #1e293b; background: rgba(2,6,23,.95); }
@@ -527,7 +626,7 @@ html.dark .logout-confirm-dialog { border-color: #334155; background: #15151d; c
 html.dark .logout-confirm-dialog::backdrop { background: rgba(2, 6, 23, .72); }
 html.dark .logout-confirm-close { color: #cbd5e1; }
 html.dark .logout-confirm-close:hover { background: #334155; color: #fff; }
-html.dark .logout-confirm-icon { background: #052e16; color: #4ade80; }
+html.dark .logout-confirm-icon { background: #450a0a; color: #fecaca; }
 html.dark .logout-confirm-dialog h2 { color: #f8fafc; }
 html.dark .logout-confirm-dialog > p:not(.logout-confirm-error) { color: #94a3b8; }
 html.dark .logout-confirm-actions .logout-confirm-cancel { border-color: #3f3f4a; background: transparent; color: #cbd5e1; }
@@ -793,6 +892,78 @@ html.dark .carousel-controls, html.dark .carousel-controls > button, html.dark .
 html.dark .service-card, html.dark .modal-card { background: #0f172a; }
 html.dark .carousel-controls, html.dark .carousel-controls > button { border-color: #334155; }
 
+.service-skeleton-grid {
+ display: grid;
+ grid-template-columns: repeat(4, minmax(0, 1fr));
+ gap: 20px;
+}
+
+.service-page-skeleton,
+.popular-service-skeleton {
+ overflow: hidden;
+ border-radius: 16px;
+ background: #fff;
+ box-shadow: 0 16px 40px rgba(22, 101, 52, .1);
+}
+
+.service-skeleton-image {
+ height: 176px;
+ border-radius: 0;
+}
+
+.service-skeleton-content,
+.popular-skeleton-content {
+ display: grid;
+ gap: 12px;
+ padding: 20px;
+}
+
+.service-skeleton-category {
+ width: 90px;
+ height: 14px;
+ border-radius: 999px;
+}
+
+.service-skeleton-title,
+.popular-skeleton-title {
+ width: 78%;
+ height: 22px;
+}
+
+.service-skeleton-line,
+.popular-skeleton-line {
+ height: 13px;
+}
+
+.service-skeleton-line-short,
+.popular-skeleton-line-short {
+ width: 72%;
+}
+
+.service-skeleton-button {
+ width: 140px;
+ height: 38px;
+ margin-top: 4px;
+ border-radius: 8px;
+}
+
+.popular-services-skeleton {
+ display: grid;
+ grid-column: 1 / -1;
+ grid-template-columns: repeat(2, minmax(0, 1fr));
+ gap: 16px;
+}
+
+.popular-skeleton-image {
+ height: 160px;
+ border-radius: 0;
+}
+
+html.dark .service-page-skeleton,
+html.dark .popular-service-skeleton {
+ background: #0f172a;
+}
+
 .react-page-skeleton { position: fixed; inset: 74px 0 0; z-index: 100; overflow: auto; background: #f8fafc; }
 .skeleton-content { width: min(1152px, calc(100% - 40px)); margin: 36px auto; }
 .skeleton-block { border-radius: 16px; background: linear-gradient(90deg,#e2e8f0 25%,#f1f5f9 50%,#e2e8f0 75%); background-size: 200% 100%; animation: skeleton 1.35s linear infinite; }
@@ -812,8 +983,10 @@ html.dark .carousel-controls, html.dark .carousel-controls > button { border-col
 .skeleton-card-grid { display: grid; gap: 20px; }
 .skeleton-card-grid-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .skeleton-card-grid-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.skeleton-card-grid-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .skeleton-home-card { height: 240px; }
 .skeleton-service-card { height: 360px; }
+.skeleton-medicine-card { height: 188px; }
 .skeleton-booking { display: grid; grid-template-columns: .72fr 1.28fr; overflow: hidden; min-height: 560px; border-radius: 32px; background: white; }
 .skeleton-booking-image { height: 100%; min-height: 560px; border-radius: 0; }
 .skeleton-booking-form { padding: 32px; }
@@ -857,6 +1030,11 @@ html.dark .skeleton-booking { background: #0f172a; }
 }
 @keyframes booking-spin { to { transform: rotate(360deg); } }
 
+@media (max-width: 1023px) {
+  .service-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .medicines-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 767px) {
   .nav-container { height: auto; min-height: 72px; flex-wrap: wrap; padding-top: 8px; }
   .brand { flex: 1; gap: 8px; }
@@ -869,14 +1047,21 @@ html.dark .skeleton-booking { background: #0f172a; }
   .hero-visual > img { height: 320px; }
   .services-section { width: min(100% - 32px, 1152px); }
   .services-grid { grid-template-columns: 1fr; }
+  .service-skeleton-grid,
+  .popular-services-skeleton { grid-template-columns: 1fr; }
   .site-footer > div { width: min(100% - 32px, 1152px); flex-direction: column; }
   .skeleton-content { width: min(100% - 32px, 1152px); margin: 24px auto; }
   .skeleton-home-hero, .skeleton-contact { grid-template-columns: 1fr; }
   .skeleton-home-image { height: 280px; }
   .skeleton-page-heading { align-items: stretch; flex-direction: column; }
   .skeleton-search { width: 100%; }
-  .skeleton-card-grid-two, .skeleton-card-grid-four { grid-template-columns: 1fr; }
+  .skeleton-card-grid-two, .skeleton-card-grid-three, .skeleton-card-grid-four { grid-template-columns: 1fr; }
   .skeleton-service-card { height: 300px; }
+  .medicines-grid { grid-template-columns: 1fr; }
+  .medicine-card-heading { flex-wrap: wrap; }
+  .catalog-heading { flex-direction: column; }
+  .catalog-form-grid { grid-template-columns: 1fr; }
+  .catalog-form-wide { grid-column: auto; }
   .skeleton-login-card { height: 150px; }
   .skeleton-booking { grid-template-columns: 1fr; }
   .skeleton-booking-image { display: none; }

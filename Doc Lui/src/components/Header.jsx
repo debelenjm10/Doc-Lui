@@ -41,7 +41,7 @@ function Header({ logo }) {
 
   useEffect(() => {
     const section = state?.activeSection || hash.slice(1);
-    if (["home", "services", "contact"].includes(section)) {
+    if (["home", "services", "medicines", "contact"].includes(section)) {
       setActiveSection(section);
     } else {
       setActiveSection("home");
@@ -50,7 +50,7 @@ function Header({ logo }) {
 
   useEffect(() => {
     if (pathname !== "/" && pathname !== "/index.html") return undefined;
-    const sections = ["home", "services", "contact"]
+    const sections = ["home", "services", "medicines", "contact"]
       .map(id => document.getElementById(id))
       .filter(Boolean);
     const updateActiveSection = () => {
@@ -93,6 +93,7 @@ function Header({ logo }) {
     try {
       await clearAccess();
       setAccess(null);
+      window.dispatchEvent(new CustomEvent("doc-lui-access-changed"));
       setMenuOpen(false);
       setProfileOpen(false);
       setLogoutOpen(false);
@@ -126,6 +127,7 @@ function Header({ logo }) {
         <div className="top-nav" aria-label="Site sections">
           <Link className={activeSection === "home" ? "active" : ""} to="/#home" aria-current={activeSection === "home" ? "location" : undefined}>Home</Link>
           <Link className={activeSection === "services" ? "active" : ""} to="/#services" aria-current={activeSection === "services" ? "location" : undefined}>Services</Link>
+          <Link className={activeSection === "medicines" ? "active" : ""} to="/#medicines" aria-current={activeSection === "medicines" ? "location" : undefined}>Medicines</Link>
           <Link className={activeSection === "contact" ? "active" : ""} to="/#contact" aria-current={activeSection === "contact" ? "location" : undefined}>Contact</Link>
         </div>
 
@@ -207,6 +209,7 @@ function Header({ logo }) {
           onClose={() => setLoginOpen(false)}
           onAuthenticated={() => {
             setAccess(readAccess());
+            window.dispatchEvent(new CustomEvent("doc-lui-access-changed"));
             setLoginOpen(false);
             setNotice({ message: "You have successfully logged in.", type: "success" });
           }}

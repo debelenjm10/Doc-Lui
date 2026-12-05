@@ -20,6 +20,7 @@ export default defineConfig({
       input: {
         home: resolve(__dirname, "index.html"),
         services: resolve(__dirname, "services.html"),
+        medicines: resolve(__dirname, "medicines.html"),
         booking: resolve(__dirname, "booking.html"),
         requests: resolve(__dirname, "requests.html"),
         contact: resolve(__dirname, "contact.html"),

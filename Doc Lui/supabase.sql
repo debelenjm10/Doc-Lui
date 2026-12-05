@@ -438,15 +438,12 @@ grant update (address, phone, username, normalized_username, updated_at)
   on table public.profiles to authenticated;
 
 drop policy if exists "Anyone can read active services" on public.services;
-create policy "Anyone can read active services"
+drop policy if exists "Anyone can read services" on public.services;
+create policy "Anyone can read services"
   on public.services for select
-  using (
-    is_active
-    or exists (
-      select 1 from public.profiles
-      where profiles.id = auth.uid() and profiles.role = 'admin'
-    )
-  );
+  using (true);
+
+grant select on public.services to anon, authenticated;
 
 create policy "Admins manage services"
   on public.services for all
@@ -462,6 +459,11 @@ create policy "Admins manage services"
       where profiles.id = auth.uid() and profiles.role = 'admin'
     )
   );
+
+grant insert (title, category, description, image_path, is_active, display_order)
+  on public.services to authenticated;
+grant update (is_active, updated_at) on public.services to authenticated;
+grant delete on public.services to authenticated;
 
 create or replace function public.handle_new_user()
 returns trigger

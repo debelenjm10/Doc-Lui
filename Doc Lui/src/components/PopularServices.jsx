@@ -4,6 +4,7 @@ import { fetchServices } from "../services";
 
 function PopularServices() {
   const [availableServices, setAvailableServices] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState(null);
 
@@ -19,7 +20,8 @@ function PopularServices() {
           summary: item.description
         })));
       })
-      .catch(loadError => setError(loadError.message));
+      .catch(loadError => setError(loadError.message))
+      .finally(() => setLoading(false));
   }, []);
 
   return (
@@ -30,6 +32,20 @@ function PopularServices() {
           <h2>Popular services</h2>
         </div>
         <div className="services-grid">
+          {loading && (
+            <div className="popular-services-skeleton" role="status" aria-label="Loading popular services">
+              {Array.from({ length: 2 }, (_, index) => (
+                <article className="popular-service-skeleton" aria-hidden="true" key={index}>
+                  <div className="popular-skeleton-image skeleton-block" />
+                  <div className="popular-skeleton-content">
+                    <div className="popular-skeleton-title skeleton-block" />
+                    <div className="popular-skeleton-line skeleton-block" />
+                    <div className="popular-skeleton-line popular-skeleton-line-short skeleton-block" />
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
           {availableServices.map(service => (
             <ServiceCard
               key={service.id ?? service.title}
