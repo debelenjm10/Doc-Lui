@@ -139,7 +139,7 @@ function Medicines() {
     setError("");
     setNotice("");
     try {
-      const cleanupError = await deleteMedicine(medicine.id, medicine.image_path);
+      const cleanupError = await deleteMedicine(medicine.id);
       setMedicines(current => current.filter(item => item.id !== medicine.id));
       setPendingDelete(null);
       if (cleanupError) {

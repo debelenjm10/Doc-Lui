@@ -8,12 +8,16 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   base: "/Doc-Lui/",
   plugins: [react()],
+  server: {
+    proxy: {
+      "/api": "http://localhost:3001"
+    }
+  },
   build: {
     rollupOptions: {
       output: {
         manualChunks(id) {
           const normalizedId = id.replace(/\\/g, "/");
-          if (normalizedId.includes("/node_modules/@supabase/")) return "supabase-vendor";
           if (normalizedId.includes("/node_modules/")) return "vendor";
         }
       },

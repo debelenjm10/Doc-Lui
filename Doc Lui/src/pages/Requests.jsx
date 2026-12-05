@@ -141,7 +141,7 @@ function Requests() {
               className="request-card overflow-hidden rounded-2xl border soft-shadow"
               key={appointment.id}
             >
-              <div className="grid sm:grid-cols-[120px_1fr]">
+              <div className="grid sm:grid-cols-[120px_minmax(0,1fr)]">
                 {petImage ? (
                   <img
                     className="request-pet-image h-36 w-full object-cover sm:h-full sm:min-h-[220px]"
@@ -153,15 +153,15 @@ function Requests() {
                     🐾
                   </div>
                 )}
-                <div className="p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="request-service text-xs font-bold uppercase tracking-wider">{appointment.service}</p>
+                <div className="min-w-0 p-5">
+                  <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="request-service break-words text-xs font-bold uppercase tracking-wider">{appointment.service}</p>
                       <h2 className="request-card-title mt-1 text-lg font-bold">Request #{index + 1}</h2>
                     </div>
-                    <span className={`request-status status-${status.toLowerCase()} rounded-full px-2.5 py-1 text-xs font-bold`}>{status}</span>
+                    <span className={`request-status status-${status.toLowerCase()} max-w-full shrink-0 whitespace-normal break-words rounded-full px-2.5 py-1 text-xs font-bold`}>{status}</span>
                   </div>
-                  <div className="request-details mt-2 space-y-1 text-sm">
+                  <div className="request-details mt-2 space-y-1 break-words text-sm">
                     <p><strong>Owner:</strong> {appointment.ownerName}</p>
                     <p><strong>Pet:</strong> {appointment.petName}</p>
                     <p><strong>Pet type:</strong> {appointment.petType}</p>
@@ -210,11 +210,11 @@ function Requests() {
                           </svg>
                         </button>
                       </div>
-                      <div className="mt-3 grid grid-cols-[1fr_1fr_auto] items-end gap-2">
-                        <label className="text-xs font-bold">
+                      <div className="request-reschedule-form mt-3 grid grid-cols-1 items-end gap-2 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+                        <label className="min-w-0 text-xs font-bold">
                           New date
                           <input
-                            className="request-reschedule-input mt-1 w-full rounded-lg border px-2 py-2"
+                            className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
                             type="date"
                             min={todayString()}
                             value={rescheduleSlot.date ?? ""}
@@ -224,10 +224,10 @@ function Requests() {
                             }))}
                           />
                         </label>
-                        <label className="text-xs font-bold">
+                        <label className="min-w-0 text-xs font-bold">
                           New time
                           <select
-                            className="request-reschedule-input mt-1 w-full rounded-lg border px-2 py-2"
+                            className="request-reschedule-input mt-1 w-full min-w-0 rounded-lg border px-2 py-2"
                             value={rescheduleSlot.time ?? ""}
                             onChange={event => setRescheduleTimes(current => ({
                               ...current,
@@ -240,7 +240,7 @@ function Requests() {
                           </select>
                         </label>
                         <button
-                          className="request-reschedule rounded-lg px-3 py-2 text-xs font-bold"
+                          className="request-reschedule w-full whitespace-nowrap rounded-lg px-3 py-2 text-xs font-bold sm:col-span-2 xl:col-span-1 xl:w-auto"
                           type="button"
                           onClick={() => rescheduleAppointment(appointment)}
                         >

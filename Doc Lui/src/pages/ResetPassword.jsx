@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import logo from "../../assets/logo.jpg";
-import { completePasswordReset } from "../accounts";
-import { supabase } from "../supabase";
+import { completePasswordReset, validatePasswordReset } from "../accounts";
 
 function ResetPassword() {
   const [checkingLink, setCheckingLink] = useState(true);
@@ -12,13 +11,14 @@ function ResetPassword() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get("token") ?? "";
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data, error: sessionError }) => {
+    validatePasswordReset(token).then(valid => {
       if (!active) return;
-      setLinkIsValid(!sessionError && Boolean(data.session));
-      setError(sessionError?.message ?? "");
+      setLinkIsValid(valid);
       setCheckingLink(false);
     }).catch(sessionError => {
       if (!active) return;
@@ -29,7 +29,7 @@ function ResetPassword() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [token]);
 
   const submit = async event => {
     event.preventDefault();
@@ -46,7 +46,7 @@ function ResetPassword() {
 
     setBusy(true);
     try {
-      await completePasswordReset(password);
+      await completePasswordReset(password, token);
       navigate("/login.html?password=updated", { replace: true });
     } catch (resetError) {
       setError(resetError instanceof Error ? resetError.message : "Unable to update your password.");

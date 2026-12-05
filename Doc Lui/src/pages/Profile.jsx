@@ -111,7 +111,7 @@ function Profile({ open, onClose }) {
       setVisiblePasswords({ current: false, new: false, confirm: false });
       setStatus(updatedProfile.passwordChanged
         ? "Password updated. You will stay logged in; use your new password the next time you log in."
-        : "Changes saved. If you changed your email, check that inbox for a confirmation link.");
+        : "Changes saved.");
     } catch (saveError) {
       setError(saveError.message);
     } finally {

@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { apiRequest } from "./api";
 
 const roleKey = "docLuiRole";
 const clientEmailKey = "docLuiClientEmail";
@@ -6,7 +6,7 @@ const clientUserIdKey = "docLuiClientUserId";
 const authVersionKey = "docLuiAuthVersion";
 
 export function readAccess() {
-  if (localStorage.getItem(authVersionKey) !== "1") return null;
+  if (localStorage.getItem(authVersionKey) !== "2") return null;
 
   const role = localStorage.getItem(roleKey);
   if (role === "admin") return { role };
@@ -30,12 +30,11 @@ export function writeAccess({ role, email = "", userId = "" }) {
     localStorage.removeItem(clientEmailKey);
     localStorage.removeItem(clientUserIdKey);
   }
-  localStorage.setItem(authVersionKey, "1");
+  localStorage.setItem(authVersionKey, "2");
 }
 
 export async function clearAccess() {
-  const { error } = await supabase.auth.signOut();
-  if (error) throw new Error(error.message);
+  await apiRequest("/auth/logout", { method: "POST" });
   clearStoredAccess();
 }
 

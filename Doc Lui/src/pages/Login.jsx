@@ -156,7 +156,7 @@ function Login({ modal = false, open = false, onClose = () => {}, onAuthenticate
           setEmail("");
           setClientPassword("");
           setClientConfirmPassword("");
-          setStatus("Account created, but this Supabase project still requires email confirmation. To allow clients to log in without a link, disable email confirmations in Supabase Auth settings.");
+          setStatus("Your account was created. You can now log in.");
           return;
         }
         finishAuthentication(account);
@@ -225,7 +225,7 @@ function Login({ modal = false, open = false, onClose = () => {}, onAuthenticate
           {isSignup && (
             <>
               <label className="login-label text-sm font-bold">
-                Username <span className="required-marker" aria-hidden="true">*</span>
+                Username
                 <input
                   className="login-input mt-1 w-full rounded-lg border px-3 py-2.5 font-normal"
                   autoComplete="username"
