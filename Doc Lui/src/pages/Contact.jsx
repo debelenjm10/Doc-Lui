@@ -1,49 +1,64 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import cat from "../../assets/cat.jpg";
-
-const questions = [
-  {
-    question: "Do I need an appointment?",
-    answer: "Appointments are recommended so our team can prepare the right amount of care time for your pet."
-  },
-  {
-    question: "Which pets can you groom?",
-    answer: "We provide grooming services for suitable dogs and cats. Availability may depend on coat, size, and temperament."
-  },
-  {
-    question: "What should I bring?",
-    answer: "Bring previous vaccination records, current medication information, and any laboratory or clinic notes when available."
-  }
-];
+import { getCatalogImageUrl, isUploadedCatalogImage } from "../catalogImages";
+import { DEFAULT_SITE_CONTENT, fetchSiteContent } from "../siteContent";
 
 function Contact() {
   const [openQuestion, setOpenQuestion] = useState(null);
+  const [content, setContent] = useState(DEFAULT_SITE_CONTENT);
+  const [loadError, setLoadError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    fetchSiteContent()
+      .then(siteContent => {
+        if (active) setContent(siteContent);
+      })
+      .catch(error => {
+        if (active) setLoadError(`Unable to load current clinic information: ${error.message}`);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const { contact, faqs } = content;
+  const contactImage = contact.image_path === "none"
+    ? cat
+    : isUploadedCatalogImage(contact.image_path)
+      ? getCatalogImageUrl(contact.image_path)
+      : cat;
 
   return (
     <section id="contact" className="mx-auto max-w-6xl px-5 py-10">
+      {loadError && <p className="admin-error mb-5" role="alert">{loadError}</p>}
       <div className="grid gap-5 lg:grid-cols-[1fr_.8fr]">
         <section className="contact-card overflow-hidden rounded-[2rem] bg-green-800 text-white soft-shadow">
           <div className="grid sm:grid-cols-2">
-            <img className="h-64 w-full object-cover sm:h-full" src={cat} alt="Clinic cat" />
+            <img className="h-64 w-full object-cover sm:h-full" src={contactImage} alt="Clinic" />
             <div className="p-7">
-              <p className="text-xs font-black uppercase tracking-[.2em] text-green-200">Visit Doc Lui</p>
-              <h1 className="mt-2 text-3xl font-black">We’re here for your pets.</h1>
+              <p className="text-xs font-black uppercase tracking-[.2em] text-green-200">{contact.eyebrow}</p>
+              <h1 className="mt-2 text-3xl font-black">{contact.heading}</h1>
               <div className="mt-6 space-y-4 text-sm">
                 <div>
                   <p className="font-bold text-green-200">Address</p>
-                  <p className="mt-1">Door 103, JPAD Building<br />Zone 2, Conception Grande<br />Naga Branch</p>
+                  <p className="mt-1 whitespace-pre-line">{contact.naga_address}</p>
                 </div>
                 <div>
-                  <p className="mt-1">San Juan Ave.<br />Brgy. North Centro<br />Sipocot Branch</p>
+                  <p className="mt-1 whitespace-pre-line">{contact.sipocot_address}</p>
                 </div>
                 <div>
                   <p className="font-bold text-green-200">Contact</p>
-                  <p className="mt-1">0991 565 2323<br />Doc Lui Veterinary Clinic</p>
+                  <p className="mt-1 whitespace-pre-line">{[contact.phone, contact.clinic_name].filter(Boolean).join("\n")}</p>
                 </div>
                 <div>
-                  <p className="font-bold text-green-200">Owner / Veterinarian</p>
-                  <p className="mt-1">Dr. Louie T. Escamillas, DVM</p>
+                  <p className="font-bold text-green-200">Business hours</p>
+                  <p className="mt-1 whitespace-pre-line">{contact.business_hours}</p>
                 </div>
+                {contact.veterinarian && <div>
+                  <p className="font-bold text-green-200">Owner / Veterinarian</p>
+                  <p className="mt-1">{contact.veterinarian}</p>
+                </div>}
               </div>
             </div>
           </div>
@@ -52,15 +67,15 @@ function Contact() {
         <aside className="contact-faq rounded-[2rem] p-7 soft-shadow">
           <h2 className="contact-faq-title text-xl font-black">Frequently asked questions</h2>
           <div className="mt-5 divide-y divide-slate-100 dark:divide-slate-800">
-            {questions.map(({ question, answer }) => {
-              const isOpen = openQuestion === question;
+            {faqs.map(({ id, question, answer }) => {
+              const isOpen = openQuestion === id;
               return (
-                <div key={question}>
+                <div key={id}>
                   <button
                     className="contact-faq-question flex w-full items-center justify-between py-4 text-left text-sm font-bold"
                     type="button"
                     aria-expanded={isOpen}
-                    onClick={() => setOpenQuestion(isOpen ? null : question)}
+                    onClick={() => setOpenQuestion(isOpen ? null : id)}
                   >
                     {question}
                     <span className="contact-faq-icon" aria-hidden="true">{isOpen ? "▲" : "▼"}</span>

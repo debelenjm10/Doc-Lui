@@ -8,12 +8,14 @@ import {
 } from "../appointments";
 import { readAccess } from "../access";
 import { fetchBookingContactInfo } from "../accounts";
+import { fetchMyPets } from "../pets";
 import { fetchServices } from "../services";
 
 const emptyForm = {
   ownerName: "",
   phone: "",
   email: "",
+  petId: "",
   petName: "",
   petType: "",
   service: "",
@@ -88,10 +90,14 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
   const [appointments, setAppointments] = useState(initialState.appointments);
   const [form, setForm] = useState(initialState.form);
   const [storageError, setStorageError] = useState(initialState.error);
+  const [saveError, setSaveError] = useState("");
   const [profileError, setProfileError] = useState("");
   const [formError, setFormError] = useState("");
   const [saved, setSaved] = useState(false);
   const [services, setServices] = useState([]);
+  const [pets, setPets] = useState([]);
+  const [petsLoading, setPetsLoading] = useState(false);
+  const [petsError, setPetsError] = useState("");
   const selectedService = services.find(item =>
     item.id === form.serviceId || item.title === form.service
   ) ?? services[0];
@@ -119,6 +125,25 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
       })
       .catch(error => setStorageError(`Unable to load services: ${error.message}`));
   }, []);
+
+  useEffect(() => {
+    if (access?.role !== "client") return undefined;
+    let active = true;
+    setPetsLoading(true);
+    fetchMyPets()
+      .then(items => {
+        if (active) setPets(items);
+      })
+      .catch(error => {
+        if (active) setPetsError(`Unable to load your pet profiles: ${error.message}`);
+      })
+      .finally(() => {
+        if (active) setPetsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [access?.role]);
 
   useEffect(() => {
     if (editingId || access?.role !== "client") return undefined;
@@ -151,6 +176,7 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
     const { name, value } = event.target;
     setForm(current => ({ ...current, [name]: value }));
     setFormError("");
+    if (name === "appointmentDate" || name === "appointmentTime") setSaveError("");
   };
 
   const handleSubmit = async event => {
@@ -188,10 +214,11 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
         : [...appointments, savedAppointment];
       writeLocalAppointments(updatedAppointments);
       setAppointments(updatedAppointments);
+      setSaveError("");
       setStorageError("");
       setSaved(true);
     } catch (error) {
-      setStorageError(`Unable to save the appointment: ${error.message}`);
+      setSaveError(`Unable to save the appointment: ${error.message}`);
     }
   };
 
@@ -232,6 +259,11 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
           {storageError && (
             <p className="booking-error mt-4 rounded-xl px-4 py-3 text-sm font-bold" role="alert">
               {storageError}
+            </p>
+          )}
+          {saveError && (
+            <p className="booking-error mt-4 rounded-xl px-4 py-3 text-sm font-bold" role="alert">
+              {saveError}
             </p>
           )}
           {profileError && (
@@ -282,16 +314,44 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
                 required
               />
             </label>
+            {access?.role === "client" && (
+              <label className="text-sm font-bold">
+                Saved pet profile (optional)
+                <select
+                  className={inputClass}
+                  name="petId"
+                  value={form.petId}
+                  onChange={event => {
+                    const petId = event.target.value;
+                    const pet = pets.find(item => item.id === petId);
+                    setForm(current => ({
+                      ...current,
+                      petId,
+                      ...(pet ? { petName: pet.name, petType: pet.species } : {})
+                    }));
+                    setFormError("");
+                  }}
+                >
+                  <option value="">No linked pet (enter details manually)</option>
+                  {pets.map(pet => (
+                    <option key={pet.id} value={pet.id}>{pet.name} · {pet.species}</option>
+                  ))}
+                </select>
+                {petsLoading && <span className="mt-1 block text-xs font-normal">Loading pet profiles...</span>}
+                {petsError && <span className="mt-1 block text-xs font-normal" role="alert">{petsError}</span>}
+              </label>
+            )}
             <label className="text-sm font-bold">
               Pet name <RequiredMarker value={form.petName} />
-              <input className={inputClass} name="petName" placeholder="Example: Brownie" value={form.petName} onChange={updateField} required />
+              <input className={inputClass} name="petName" placeholder="Example: Brownie" value={form.petName} onChange={updateField} readOnly={Boolean(form.petId)} required />
             </label>
             <label className="text-sm font-bold">
               Pet type <RequiredMarker value={form.petType} />
-              <select className={inputClass} name="petType" value={form.petType} onChange={updateField} required>
+              <select className={inputClass} name="petType" value={form.petType} onChange={updateField} disabled={Boolean(form.petId)} required>
                 <option value="" disabled>Select</option>
                 <option>Dog</option>
                 <option>Cat</option>
+                {form.petType && !["Dog", "Cat"].includes(form.petType) && <option>{form.petType}</option>}
               </select>
             </label>
             <label className="text-sm font-bold">
@@ -351,7 +411,7 @@ function Booking({ modal = false, open = false, onClose = () => {} }) {
               <button
                 className="booking-submit rounded-xl px-5 py-3 text-sm font-bold disabled:opacity-70"
                 type="submit"
-                disabled={saved || Boolean(storageError)}
+                disabled={saved || Boolean(storageError) || Boolean(saveError)}
               >
                 {saved ? "Request saved" : editingId ? "Save changes" : "Request appointment"}
               </button>

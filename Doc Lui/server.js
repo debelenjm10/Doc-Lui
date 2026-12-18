@@ -52,6 +52,14 @@ function requireText(value, label, maxLength) {
   return text;
 }
 
+function optionalText(value, label, maxLength) {
+  const text = String(value ?? "").trim();
+  if (text.length > maxLength) {
+    throw new HttpError(400, `The ${label} must be ${maxLength} characters or fewer.`);
+  }
+  return text;
+}
+
 function createSmtpTransporter() {
   const { SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM } = process.env;
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD || !SMTP_FROM) {
@@ -246,16 +254,34 @@ app.post("/api/auth/login", async (req, res) => {
   }
 
   const [rows] = await pool.execute(
-    `SELECT id, username, email, role, password_hash
-     FROM profiles
-     WHERE (email = ? OR normalized_username = ?) AND role = ?
+    `SELECT p.id, p.username, p.email, p.role, p.password_hash,
+            l.failed_attempts, l.locked_until
+     FROM profiles p
+     LEFT JOIN account_locks l ON l.profile_id = p.id
+     WHERE (p.email = ? OR p.normalized_username = ?) AND p.role = ?
      LIMIT 1`,
     [identifier, identifier, role]
   );
   const user = rows[0];
+  if (user && user.locked_until && new Date(user.locked_until) > new Date()) {
+    await pool.execute(
+      "INSERT INTO login_attempts (profile_id, identifier, ip_address, successful) VALUES (?, ?, ?, FALSE)",
+      [user.id, identifier, String(req.ip ?? "").slice(0, 45)]
+    );
+    throw new HttpError(429, "This account is temporarily locked. Try again later.");
+  }
   if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    await pool.execute(
+      "CALL sp_record_failed_login(?, ?, ?)",
+      [user?.id ?? null, identifier, String(req.ip ?? "").slice(0, 45)]
+    );
     throw new HttpError(401, "Email or password is incorrect.");
   }
+  await pool.execute("CALL sp_reset_failed_login(?)", [user.id]);
+  await pool.execute(
+    "INSERT INTO login_attempts (profile_id, identifier, ip_address, successful) VALUES (?, ?, ?, TRUE)",
+    [user.id, identifier, String(req.ip ?? "").slice(0, 45)]
+  );
   await createSession(user, res);
   res.json({ user: publicUser(user) });
 });
@@ -353,7 +379,7 @@ app.post("/api/auth/password-reset/request", async (req, res) => {
   const resetUrl = new URL(`reset-password.html?token=${encodeURIComponent(token)}`, appUrl.endsWith("/") ? appUrl : `${appUrl}/`);
   try {
     await transporter.sendMail({
-      from: SMTP_FROM,
+      from: process.env.SMTP_FROM,
       to: rows[0].email,
       subject: "Reset your Doc Lui password",
       text: `Use this link within one hour to reset your password: ${resetUrl}`
@@ -418,7 +444,7 @@ const imageUpload = multer({
 app.post("/api/catalog-images/:category", requireAdmin, imageUpload.single("file"), async (req, res) => {
   const { category } = req.params;
   const file = req.file;
-  if (!["services", "medicines"].includes(category)) throw new HttpError(400, "Invalid catalog image category.");
+  if (!["services", "medicines", "contact"].includes(category)) throw new HttpError(400, "Invalid catalog image category.");
   if (!file || !imageTypes.has(file.mimetype)) {
     throw new HttpError(400, "Choose a supported image that is 5 MB or smaller.");
   }
@@ -431,7 +457,7 @@ app.post("/api/catalog-images/:category", requireAdmin, imageUpload.single("file
 });
 
 app.get("/api/catalog-images/:category/:id", async (req, res) => {
-  if (!["services", "medicines"].includes(req.params.category)) throw new HttpError(404, "Image not found.");
+  if (!["services", "medicines", "contact"].includes(req.params.category)) throw new HttpError(404, "Image not found.");
   const [rows] = await pool.execute(
     "SELECT mime_type, image_data FROM catalog_images WHERE id = ? AND category = ?",
     [req.params.id, req.params.category]
@@ -441,15 +467,298 @@ app.get("/api/catalog-images/:category/:id", async (req, res) => {
 });
 
 app.delete("/api/catalog-images", requireAdmin, async (req, res) => {
-  const match = String(req.query.path ?? "").match(/^(services|medicines)\/([0-9a-f-]{36})$/i);
+  const match = String(req.query.path ?? "").match(/^(services|medicines|contact)\/([0-9a-f-]{36})$/i);
   if (match) {
     await pool.execute("DELETE FROM catalog_images WHERE category = ? AND id = ?", [match[1], match[2]]);
   }
   res.json({ ok: true });
 });
 
+app.get("/api/site-content", async (req, res) => {
+  const [[contactRows], [faqRows]] = await Promise.all([
+    pool.execute(
+      `SELECT eyebrow, heading, naga_address, sipocot_address, phone, business_hours, clinic_name, veterinarian, image_path
+       FROM clinic_contact_info
+       WHERE id = 1`
+    ),
+    pool.execute("SELECT id, question, answer FROM faqs ORDER BY display_order, created_at")
+  ]);
+  if (!contactRows[0]) throw new Error("Clinic contact content has not been initialized.");
+  res.json({ contact: contactRows[0], faqs: faqRows });
+});
+
+app.patch("/api/site-content/contact", requireAdmin, async (req, res) => {
+  const eyebrow = requireText(req.body.eyebrow, "contact section label", 100);
+  const heading = requireText(req.body.heading, "contact section heading", 160);
+  const nagaAddress = optionalText(req.body.naga_address, "Naga branch address", 500);
+  const sipocotAddress = optionalText(req.body.sipocot_address, "Sipocot branch address", 500);
+  const phone = optionalText(req.body.phone, "contact number", 100);
+  const businessHours = requireText(req.body.business_hours, "business hours", 100);
+  const clinicName = optionalText(req.body.clinic_name, "clinic name", 160);
+  const veterinarian = optionalText(req.body.veterinarian, "veterinarian name", 200);
+  const imagePath = String(req.body.image_path ?? "").trim();
+  if (imagePath !== "" && imagePath !== "none" && !/^contact\/[0-9a-f-]{36}$/i.test(imagePath)) {
+    throw new HttpError(400, "Choose a valid contact photo.");
+  }
+  const [existing] = await pool.execute(
+    "SELECT image_path FROM clinic_contact_info WHERE id = 1"
+  );
+  if (!existing[0]) throw new HttpError(404, "Clinic contact content is not initialized.");
+  const nextImagePath = Object.prototype.hasOwnProperty.call(req.body, "image_path")
+    ? imagePath
+    : existing[0].image_path;
+  await pool.execute(
+    `UPDATE clinic_contact_info
+     SET eyebrow = ?, heading = ?, naga_address = ?, sipocot_address = ?, phone = ?, business_hours = ?,
+         clinic_name = ?, veterinarian = ?, image_path = ?
+     WHERE id = 1`,
+    [eyebrow, heading, nagaAddress, sipocotAddress, phone, businessHours, clinicName, veterinarian, nextImagePath]
+  );
+  const [rows] = await pool.execute(
+    `SELECT eyebrow, heading, naga_address, sipocot_address, phone, business_hours, clinic_name, veterinarian, image_path
+     FROM clinic_contact_info
+     WHERE id = 1`
+  );
+  res.json(rows[0]);
+});
+
+app.post("/api/site-content/faqs", requireAdmin, async (req, res) => {
+  const question = requireText(req.body.question, "FAQ question", 500);
+  const answer = requireText(req.body.answer, "FAQ answer", 3000);
+  const [[orderRow]] = await pool.execute("SELECT COALESCE(MAX(display_order), 0) + 1 AS next_order FROM faqs");
+  const id = randomUUID();
+  await pool.execute(
+    "INSERT INTO faqs (id, question, answer, display_order) VALUES (?, ?, ?, ?)",
+    [id, question, answer, orderRow.next_order]
+  );
+  const [rows] = await pool.execute("SELECT id, question, answer FROM faqs WHERE id = ?", [id]);
+  res.status(201).json(rows[0]);
+});
+
+app.patch("/api/site-content/faqs/:id", requireAdmin, async (req, res) => {
+  const faqId = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(faqId)) throw new HttpError(400, "Enter a valid FAQ ID.");
+  const question = requireText(req.body.question, "FAQ question", 500);
+  const answer = requireText(req.body.answer, "FAQ answer", 3000);
+  const [existing] = await pool.execute("SELECT id FROM faqs WHERE id = ?", [faqId]);
+  if (!existing[0]) throw new HttpError(404, "FAQ not found.");
+  await pool.execute(
+    "UPDATE faqs SET question = ?, answer = ? WHERE id = ?",
+    [question, answer, faqId]
+  );
+  const [rows] = await pool.execute("SELECT id, question, answer FROM faqs WHERE id = ?", [faqId]);
+  res.json(rows[0]);
+});
+
+app.delete("/api/site-content/faqs/:id", requireAdmin, async (req, res) => {
+  const faqId = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(faqId)) throw new HttpError(400, "Enter a valid FAQ ID.");
+  const [result] = await pool.execute("DELETE FROM faqs WHERE id = ?", [faqId]);
+  if (!result.affectedRows) throw new HttpError(404, "FAQ not found.");
+  res.json({ ok: true });
+});
+
+app.get("/api/pet-owners", requireAdmin, async (req, res) => {
+  const search = String(req.query.search ?? "").trim().slice(0, 100);
+  const searchPattern = `%${search}%`;
+  const [rows] = await pool.execute(
+    `SELECT id, username, email, phone, address
+     FROM profiles
+     WHERE role = 'client'
+       AND (? = '' OR username LIKE ? OR email LIKE ? OR phone LIKE ?)
+     ORDER BY username
+     LIMIT 100`,
+    [search, searchPattern, searchPattern, searchPattern]
+  );
+  res.json(rows);
+});
+
+app.get("/api/pets", requireAdmin, async (req, res) => {
+  const search = String(req.query.search ?? "").trim().slice(0, 100);
+  const searchPattern = `%${search}%`;
+  const ownerId = String(req.query.ownerId ?? "").trim();
+  if (ownerId && !/^[0-9a-f-]{36}$/i.test(ownerId)) {
+    throw new HttpError(400, "Choose a valid pet owner.");
+  }
+  const [rows] = await pool.execute(
+    `SELECT pets.id, pets.owner_id, pets.name, pets.species, pets.breed,
+            pets.birth_date, pets.sex, pets.notes, profiles.username AS owner_name,
+            profiles.email AS owner_email
+     FROM pets
+     JOIN profiles ON profiles.id = pets.owner_id
+     WHERE (? = '' OR pets.owner_id = ?)
+       AND (? = '' OR pets.name LIKE ? OR pets.species LIKE ? OR pets.breed LIKE ?
+            OR profiles.username LIKE ? OR profiles.email LIKE ?)
+     ORDER BY pets.name
+     LIMIT 200`,
+    [ownerId, ownerId, search, searchPattern, searchPattern, searchPattern, searchPattern, searchPattern]
+  );
+  res.json(rows);
+});
+
+app.get("/api/my/pets", requireAuth, async (req, res) => {
+  if (req.user.role !== "client") {
+    throw new HttpError(403, "Only clients can view their pet profiles.");
+  }
+  const [rows] = await pool.execute(
+    "SELECT id, name, species, breed FROM pets WHERE owner_id = ? ORDER BY name",
+    [req.user.id]
+  );
+  res.json(rows);
+});
+
+app.post("/api/pets", requireAdmin, async (req, res) => {
+  const ownerId = String(req.body.owner_id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(ownerId)) throw new HttpError(400, "Choose a valid pet owner.");
+  const name = requireText(req.body.name, "pet name", 120);
+  const species = requireText(req.body.species, "pet species", 80);
+  const breed = String(req.body.breed ?? "").trim().slice(0, 120);
+  const sex = String(req.body.sex ?? "").trim().slice(0, 30);
+  const notes = String(req.body.notes ?? "").trim().slice(0, 2000);
+  const birthDate = String(req.body.birth_date ?? "").trim();
+  if (birthDate && !validSqlDate(birthDate)) throw new HttpError(400, "Enter a valid pet birth date.");
+  const [owners] = await pool.execute(
+    "SELECT id FROM profiles WHERE id = ? AND role = 'client'",
+    [ownerId]
+  );
+  if (!owners[0]) throw new HttpError(404, "Client account not found.");
+
+  const id = randomUUID();
+  await pool.execute(
+    `INSERT INTO pets (id, owner_id, name, species, breed, birth_date, sex, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, ownerId, name, species, breed, birthDate || null, sex, notes]
+  );
+  const [rows] = await pool.execute(
+    `SELECT pets.*, profiles.username AS owner_name, profiles.email AS owner_email
+     FROM pets JOIN profiles ON profiles.id = pets.owner_id
+     WHERE pets.id = ?`,
+    [id]
+  );
+  res.status(201).json(rows[0]);
+});
+
+app.patch("/api/pets/:id", requireAdmin, async (req, res) => {
+  const id = String(req.params.id ?? "");
+  const ownerId = String(req.body.owner_id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id) || !/^[0-9a-f-]{36}$/i.test(ownerId)) {
+    throw new HttpError(400, "Enter valid pet and owner IDs.");
+  }
+  const name = requireText(req.body.name, "pet name", 120);
+  const species = requireText(req.body.species, "pet species", 80);
+  const breed = String(req.body.breed ?? "").trim().slice(0, 120);
+  const sex = String(req.body.sex ?? "").trim().slice(0, 30);
+  const notes = String(req.body.notes ?? "").trim().slice(0, 2000);
+  const birthDate = String(req.body.birth_date ?? "").trim();
+  if (birthDate && !validSqlDate(birthDate)) throw new HttpError(400, "Enter a valid pet birth date.");
+  const [owners] = await pool.execute(
+    "SELECT id FROM profiles WHERE id = ? AND role = 'client'",
+    [ownerId]
+  );
+  if (!owners[0]) throw new HttpError(404, "Client account not found.");
+  const [result] = await pool.execute(
+    `UPDATE pets
+     SET owner_id = ?, name = ?, species = ?, breed = ?, birth_date = ?, sex = ?, notes = ?
+     WHERE id = ?`,
+    [ownerId, name, species, breed, birthDate || null, sex, notes, id]
+  );
+  if (!result.affectedRows) {
+    const [existing] = await pool.execute("SELECT id FROM pets WHERE id = ?", [id]);
+    if (!existing[0]) throw new HttpError(404, "Pet record not found.");
+  }
+  const [rows] = await pool.execute(
+    `SELECT pets.*, profiles.username AS owner_name, profiles.email AS owner_email
+     FROM pets JOIN profiles ON profiles.id = pets.owner_id
+     WHERE pets.id = ?`,
+    [id]
+  );
+  res.json(rows[0]);
+});
+
+app.get("/api/pets/:id/health-records", requireAdmin, async (req, res) => {
+  const petId = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(petId)) throw new HttpError(400, "Enter a valid pet ID.");
+  const [pets] = await pool.execute("SELECT id FROM pets WHERE id = ?", [petId]);
+  if (!pets[0]) throw new HttpError(404, "Pet record not found.");
+  const [rows] = await pool.execute(
+    `SELECT id, pet_id, record_type, title, record_date, details, next_due_date, created_at
+     FROM pet_health_records
+     WHERE pet_id = ?
+     ORDER BY record_date DESC, created_at DESC`,
+    [petId]
+  );
+  res.json(rows);
+});
+
+app.post("/api/pets/:id/health-records", requireAdmin, async (req, res) => {
+  const petId = String(req.params.id ?? "");
+  const recordType = String(req.body.record_type ?? "");
+  const title = requireText(req.body.title, "record title", 160);
+  const recordDate = String(req.body.record_date ?? "");
+  const details = String(req.body.details ?? "").trim().slice(0, 2000);
+  const nextDueDate = String(req.body.next_due_date ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(petId)) throw new HttpError(400, "Enter a valid pet ID.");
+  if (!["vaccination", "medical"].includes(recordType)) {
+    throw new HttpError(400, "Choose vaccination or medical history.");
+  }
+  if (!validSqlDate(recordDate) || (nextDueDate && !validSqlDate(nextDueDate))) {
+    throw new HttpError(400, "Enter valid record and follow-up dates.");
+  }
+  const [pets] = await pool.execute("SELECT id FROM pets WHERE id = ?", [petId]);
+  if (!pets[0]) throw new HttpError(404, "Pet record not found.");
+  const id = randomUUID();
+  await pool.execute(
+    `INSERT INTO pet_health_records
+      (id, pet_id, record_type, title, record_date, details, next_due_date, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, petId, recordType, title, recordDate, details, nextDueDate || null, req.user.id]
+  );
+  const [rows] = await pool.execute(
+    "SELECT * FROM pet_health_records WHERE id = ?",
+    [id]
+  );
+  res.status(201).json(rows[0]);
+});
+
+app.patch("/api/pets/:id/health-records/:recordId", requireAdmin, async (req, res) => {
+  const petId = String(req.params.id ?? "");
+  const recordId = String(req.params.recordId ?? "");
+  const recordType = String(req.body.record_type ?? "");
+  const title = requireText(req.body.title, "record title", 160);
+  const recordDate = String(req.body.record_date ?? "");
+  const details = String(req.body.details ?? "").trim().slice(0, 2000);
+  const nextDueDate = String(req.body.next_due_date ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(petId) || !/^[0-9a-f-]{36}$/i.test(recordId)) {
+    throw new HttpError(400, "Enter valid pet and record IDs.");
+  }
+  if (!["vaccination", "medical"].includes(recordType)) {
+    throw new HttpError(400, "Choose vaccination or medical history.");
+  }
+  if (!validSqlDate(recordDate) || (nextDueDate && !validSqlDate(nextDueDate))) {
+    throw new HttpError(400, "Enter valid record and follow-up dates.");
+  }
+  const [result] = await pool.execute(
+    `UPDATE pet_health_records
+     SET record_type = ?, title = ?, record_date = ?, details = ?, next_due_date = ?
+     WHERE id = ? AND pet_id = ?`,
+    [recordType, title, recordDate, details, nextDueDate || null, recordId, petId]
+  );
+  if (!result.affectedRows) {
+    const [existing] = await pool.execute(
+      "SELECT id FROM pet_health_records WHERE id = ? AND pet_id = ?",
+      [recordId, petId]
+    );
+    if (!existing[0]) throw new HttpError(404, "Pet health record not found.");
+  }
+  const [rows] = await pool.execute(
+    "SELECT * FROM pet_health_records WHERE id = ?",
+    [recordId]
+  );
+  res.json(rows[0]);
+});
+
 app.get("/api/services", async (req, res) => {
-  const includeInactive = req.query.includeInactive === "true" && req.user?.role === "admin";
+  const includeInactive = req.query.includeInactive === "true";
   const [rows] = await pool.execute(
     `SELECT id, title, category, description, image_path, is_active, display_order
      FROM services ${includeInactive ? "" : "WHERE is_active = TRUE"}
@@ -486,6 +795,33 @@ app.patch("/api/services/:id/availability", requireAdmin, async (req, res) => {
   res.json(rows[0]);
 });
 
+app.patch("/api/services/:id", requireAdmin, async (req, res) => {
+  const title = requireText(req.body.title, "service name", 120);
+  const category = requireText(req.body.category, "service category", 80);
+  const description = requireText(req.body.description, "service description", 1000);
+  const imagePath = String(req.body.image_path ?? "").slice(0, 100);
+  try {
+    const [existing] = await pool.execute("SELECT image_path FROM services WHERE id = ?", [req.params.id]);
+    if (!existing[0]) throw new HttpError(404, "Service not found.");
+    const nextImagePath = Object.prototype.hasOwnProperty.call(req.body, "image_path")
+      ? imagePath
+      : existing[0].image_path;
+    const [result] = await pool.execute(
+      `UPDATE services
+       SET title = ?, category = ?, description = ?, image_path = ?
+       WHERE id = ?`,
+      [title, category, description, nextImagePath, req.params.id]
+    );
+    if (!result.affectedRows) throw new HttpError(404, "Service not found.");
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    if (error.code === "ER_DUP_ENTRY") throw new HttpError(409, "A service with that name already exists.");
+    throw error;
+  }
+  const [rows] = await pool.execute("SELECT * FROM services WHERE id = ?", [req.params.id]);
+  res.json(rows[0]);
+});
+
 app.delete("/api/services/:id", requireAdmin, async (req, res) => {
   const [rows] = await pool.execute("SELECT image_path FROM services WHERE id = ?", [req.params.id]);
   if (!rows[0]) throw new HttpError(404, "Service not found.");
@@ -503,7 +839,21 @@ app.delete("/api/services/:id", requireAdmin, async (req, res) => {
 
 app.get("/api/medicines", async (req, res) => {
   const [rows] = await pool.execute(
-    "SELECT id, name, purpose, image_path, availability, display_order FROM medicines ORDER BY display_order, name"
+    `SELECT m.id, m.name, m.purpose, m.image_path, m.item_type, m.availability,
+            m.stock_quantity,
+            GREATEST(0, m.stock_quantity - COALESCE(batch_summary.expired_quantity, 0)) AS client_stock_quantity,
+            batch_summary.next_expiry_date,
+            m.display_order
+     FROM medicines m
+     LEFT JOIN (
+       SELECT medicine_id,
+               MIN(expiry_date) AS next_expiry_date,
+              SUM(CASE WHEN expiry_date < CURRENT_DATE THEN quantity ELSE 0 END) AS expired_quantity
+       FROM medicine_batches
+       WHERE quantity > 0
+       GROUP BY medicine_id
+     ) batch_summary ON batch_summary.medicine_id = m.id
+     ORDER BY m.display_order, m.name`
   );
   res.json(rows);
 });
@@ -512,37 +862,383 @@ app.post("/api/medicines", requireAdmin, async (req, res) => {
   const name = requireText(req.body.name, "medicine name", 120);
   const purpose = requireText(req.body.purpose, "medicine purpose", 1000);
   const imagePath = String(req.body.image_path ?? "").slice(0, 100);
+  const itemType = ["medicine", "vaccine", "supply"].includes(req.body.item_type)
+    ? req.body.item_type
+    : "medicine";
   const id = randomUUID();
   try {
     await pool.execute(
-      "INSERT INTO medicines (id, name, purpose, image_path) VALUES (?, ?, ?, ?)",
-      [id, name, purpose, imagePath]
+      "INSERT INTO medicines (id, name, purpose, image_path, item_type) VALUES (?, ?, ?, ?, ?)",
+      [id, name, purpose, imagePath, itemType]
     );
   } catch (error) {
     if (error.code === "ER_DUP_ENTRY") throw new HttpError(409, "A medicine with that name already exists.");
     throw error;
   }
   const [rows] = await pool.execute(
-    "SELECT id, name, purpose, image_path, availability, display_order FROM medicines WHERE id = ?",
+    "SELECT id, name, purpose, image_path, item_type, availability, stock_quantity, display_order FROM medicines WHERE id = ?",
     [id]
   );
   res.status(201).json(rows[0]);
+});
+
+app.patch("/api/medicines/:id", requireAdmin, async (req, res) => {
+  const name = requireText(req.body.name, "medicine name", 120);
+  const purpose = requireText(req.body.purpose, "medicine purpose", 1000);
+  const imagePath = String(req.body.image_path ?? "").slice(0, 100);
+  const itemType = ["medicine", "vaccine", "supply"].includes(req.body.item_type)
+    ? req.body.item_type
+    : "medicine";
+  try {
+    const [existing] = await pool.execute("SELECT image_path FROM medicines WHERE id = ?", [req.params.id]);
+    if (!existing[0]) throw new HttpError(404, "Medicine not found.");
+    const nextImagePath = Object.prototype.hasOwnProperty.call(req.body, "image_path")
+      ? imagePath
+      : existing[0].image_path;
+    const [result] = await pool.execute(
+      `UPDATE medicines
+       SET name = ?, purpose = ?, image_path = ?, item_type = ?
+       WHERE id = ?`,
+      [name, purpose, nextImagePath, itemType, req.params.id]
+    );
+    if (!result.affectedRows) throw new HttpError(404, "Medicine not found.");
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    if (error.code === "ER_DUP_ENTRY") throw new HttpError(409, "A medicine with that name already exists.");
+    throw error;
+  }
+  const [rows] = await pool.execute(
+    "SELECT id, name, purpose, image_path, item_type, availability, stock_quantity, display_order FROM medicines WHERE id = ?",
+    [req.params.id]
+  );
+  res.json(rows[0]);
 });
 
 app.patch("/api/medicines/:id/availability", requireAdmin, async (req, res) => {
   if (!["available", "out_of_stock"].includes(req.body.availability)) {
     throw new HttpError(400, "Choose a valid availability.");
   }
-  const [result] = await pool.execute(
-    "UPDATE medicines SET availability = ? WHERE id = ?",
-    [req.body.availability, req.params.id]
+  await pool.execute(
+    `UPDATE medicines
+     SET availability = ?
+     WHERE id = ? AND (? = 'out_of_stock' OR stock_quantity > 0)`,
+    [req.body.availability, req.params.id, req.body.availability]
   );
-  if (!result.affectedRows) throw new HttpError(404, "Medicine not found.");
   const [rows] = await pool.execute(
     "SELECT id, name, purpose, image_path, availability, display_order FROM medicines WHERE id = ?",
     [req.params.id]
   );
+  if (!rows[0]) throw new HttpError(404, "Medicine not found.");
+  if (rows[0].availability !== req.body.availability) {
+    throw new HttpError(409, "Add stock before marking this medicine available.");
+  }
   res.json(rows[0]);
+});
+
+app.get("/api/medicines/:id/batches", requireAdmin, async (req, res) => {
+  const medicineId = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(medicineId)) {
+    throw new HttpError(400, "Enter a valid medicine ID.");
+  }
+  const [medicines] = await pool.execute("SELECT id FROM medicines WHERE id = ?", [medicineId]);
+  if (!medicines[0]) throw new HttpError(404, "Medicine not found.");
+  const [rows] = await pool.execute(
+    `SELECT id, batch_code, expiry_date, quantity
+     FROM medicine_batches
+     WHERE medicine_id = ? AND quantity > 0
+     ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END,
+              expiry_date ASC,
+              created_at ASC`,
+    [medicineId]
+  );
+  res.json(rows);
+});
+
+app.patch("/api/medicines/:id/batches/:batchId", requireAdmin, async (req, res) => {
+  const medicineId = String(req.params.id ?? "");
+  const batchId = String(req.params.batchId ?? "");
+  const hasBatchCode = Object.prototype.hasOwnProperty.call(req.body, "batch_code");
+  const hasExpiryDate = Object.prototype.hasOwnProperty.call(req.body, "expiry_date");
+  const batchCode = hasBatchCode ? String(req.body.batch_code ?? "").trim() : null;
+  const expiryDate = hasExpiryDate ? String(req.body.expiry_date ?? "").trim() : null;
+  if (!/^[0-9a-f-]{36}$/i.test(medicineId) || !/^[0-9a-f-]{36}$/i.test(batchId)) {
+    throw new HttpError(400, "Choose a valid medicine batch.");
+  }
+  if (!hasBatchCode && !hasExpiryDate) throw new HttpError(400, "Update a batch code or expiration date.");
+  if (hasBatchCode && batchCode.length > 80) {
+    throw new HttpError(400, "Enter a batch code with 80 characters or fewer.");
+  }
+  if (hasExpiryDate && expiryDate && !validSqlDate(expiryDate)) {
+    throw new HttpError(400, "Enter a valid expiration date.");
+  }
+  const [batches] = await pool.execute(
+    "SELECT id, batch_code, expiry_date FROM medicine_batches WHERE id = ? AND medicine_id = ? AND quantity > 0",
+    [batchId, medicineId]
+  );
+  if (!batches[0]) throw new HttpError(404, "Stocked medicine batch not found.");
+  await pool.execute(
+    "UPDATE medicine_batches SET batch_code = ?, expiry_date = ? WHERE id = ? AND medicine_id = ? AND quantity > 0",
+    [
+      hasBatchCode ? batchCode : batches[0].batch_code,
+      hasExpiryDate ? expiryDate || null : batches[0].expiry_date,
+      batchId,
+      medicineId
+    ]
+  );
+  const [rows] = await pool.execute(
+    "SELECT id, batch_code, expiry_date, quantity FROM medicine_batches WHERE id = ? AND medicine_id = ? AND quantity > 0",
+    [batchId, medicineId]
+  );
+  if (!rows[0]) throw new HttpError(404, "Stocked medicine batch not found.");
+  res.json(rows[0]);
+});
+
+app.get("/api/inventory", requireAdmin, async (req, res) => {
+  const [rows] = await pool.execute(
+    `SELECT m.id, m.name, m.item_type, m.availability, m.stock_quantity,
+            COUNT(DISTINCT b.id) AS batch_count,
+            MIN(CASE WHEN b.quantity > 0 THEN b.expiry_date END) AS next_expiry_date,
+            SUM(CASE
+              WHEN b.quantity > 0 AND b.expiry_date IS NOT NULL
+               AND b.expiry_date < CURRENT_DATE THEN b.quantity
+              ELSE 0
+            END) AS expired_quantity,
+            SUM(CASE
+              WHEN b.quantity > 0 AND b.expiry_date IS NOT NULL
+               AND b.expiry_date >= CURRENT_DATE
+               AND b.expiry_date <= DATE_ADD(CURRENT_DATE, INTERVAL 30 DAY)
+              THEN b.quantity
+              ELSE 0
+            END) AS near_expiry_quantity
+     FROM medicines m
+     LEFT JOIN medicine_batches b ON b.medicine_id = m.id
+     GROUP BY m.id, m.name, m.item_type, m.availability, m.stock_quantity
+     ORDER BY m.name`
+  );
+  res.json(rows);
+});
+
+app.get("/api/inventory/transactions", requireAdmin, async (req, res) => {
+  const [rows] = await pool.execute(
+    `SELECT t.id, t.receipt_number, t.transaction_type, t.created_at,
+            p.username AS staff_name, i.medicine_name, i.quantity,
+            i.stock_before, i.stock_after
+     FROM inventory_transactions t
+     JOIN inventory_transaction_items i ON i.transaction_id = t.id
+     JOIN profiles p ON p.id = t.created_by
+     ORDER BY t.created_at DESC, i.id DESC
+     LIMIT 30`
+  );
+  res.json(rows);
+});
+
+app.get("/api/inventory/transactions/:id", requireAdmin, async (req, res) => {
+  const id = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Enter a valid inventory transaction ID.");
+  const [rows] = await pool.execute(
+    `SELECT t.id, t.receipt_number, t.transaction_type, t.created_at,
+            p.username AS staff_name, i.medicine_name, i.quantity,
+            i.stock_before, i.stock_after
+     FROM inventory_transactions t
+     JOIN inventory_transaction_items i ON i.transaction_id = t.id
+     JOIN profiles p ON p.id = t.created_by
+     WHERE t.id = ?
+     LIMIT 1`,
+    [id]
+  );
+  if (!rows[0]) throw new HttpError(404, "Inventory transaction not found.");
+  res.json(rows[0]);
+});
+
+app.post("/api/inventory/dispensings", requireAdmin, async (req, res) => {
+  const medicineId = String(req.body.medicineId ?? "");
+  const quantity = Number(req.body.quantity);
+  if (!/^[0-9a-f-]{36}$/i.test(medicineId)) {
+    throw new HttpError(400, "Choose a valid medicine.");
+  }
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 4294967295) {
+    throw new HttpError(400, "Enter a whole quantity greater than zero.");
+  }
+
+  const transactionId = randomUUID();
+  const receiptDate = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+  const receiptNumber = `DL-${receiptDate}-${transactionId.toUpperCase()}`;
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [medicines] = await connection.execute(
+      "SELECT id, name, availability, stock_quantity FROM medicines WHERE id = ? FOR UPDATE",
+      [medicineId]
+    );
+    if (!medicines[0]) throw new HttpError(404, "Medicine not found.");
+    const stockBefore = Number(medicines[0].stock_quantity);
+    if (quantity > stockBefore) {
+      throw new HttpError(409, `Only ${stockBefore} unit${stockBefore === 1 ? "" : "s"} in stock.`);
+    }
+    if (medicines[0].availability !== "available") {
+      throw new HttpError(409, "This medicine is marked unavailable. Mark it available before dispensing.");
+    }
+    const stockAfter = stockBefore - quantity;
+    await connection.execute(
+      `UPDATE medicines
+       SET stock_quantity = ?,
+           availability = IF(? = 0, 'out_of_stock', availability)
+       WHERE id = ?`,
+      [stockAfter, stockAfter, medicineId]
+    );
+    await connection.execute(
+      `INSERT INTO inventory_transactions
+        (id, receipt_number, transaction_type, created_by)
+       VALUES (?, ?, 'dispensing', ?)`,
+      [transactionId, receiptNumber, req.user.id]
+    );
+    await connection.execute(
+      `INSERT INTO inventory_transaction_items
+        (transaction_id, medicine_id, medicine_name, quantity, stock_before, stock_after)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [transactionId, medicineId, medicines[0].name, quantity, stockBefore, stockAfter]
+    );
+    const [itemRows] = await connection.execute(
+      "SELECT id FROM inventory_transaction_items WHERE transaction_id = ?",
+      [transactionId]
+    );
+    const transactionItemId = itemRows[0]?.id;
+    if (transactionItemId) {
+      let remaining = quantity;
+      const [batches] = await connection.execute(
+        `SELECT id, batch_code, expiry_date, quantity
+         FROM medicine_batches
+         WHERE medicine_id = ? AND quantity > 0
+         ORDER BY CASE WHEN expiry_date IS NULL THEN 1 ELSE 0 END,
+                  expiry_date ASC,
+                  created_at ASC
+         FOR UPDATE`,
+        [medicineId]
+      );
+      for (const batch of batches) {
+        if (remaining <= 0) break;
+        if (batch.expiry_date && String(batch.expiry_date) < localDateString()) continue;
+        const deducted = Math.min(remaining, Number(batch.quantity));
+        await connection.execute(
+          "UPDATE medicine_batches SET quantity = quantity - ? WHERE id = ?",
+          [deducted, batch.id]
+        );
+        await connection.execute(
+          `INSERT INTO inventory_transaction_batches
+            (transaction_item_id, batch_id, batch_code, expiry_date, quantity)
+           VALUES (?, ?, ?, ?, ?)`,
+          [transactionItemId, batch.id, batch.batch_code ?? "", batch.expiry_date ?? null, deducted]
+        );
+        remaining -= deducted;
+      }
+      if (remaining > 0) {
+        throw new HttpError(409, "The stock quantity is not fully allocated to active batches.");
+      }
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const [rows] = await pool.execute(
+    `SELECT t.id, t.receipt_number, t.transaction_type, t.created_at,
+            p.username AS staff_name, i.medicine_name, i.quantity,
+            i.stock_before, i.stock_after
+     FROM inventory_transactions t
+     JOIN inventory_transaction_items i ON i.transaction_id = t.id
+     JOIN profiles p ON p.id = t.created_by
+     WHERE t.id = ?
+     LIMIT 1`,
+    [transactionId]
+  );
+  res.status(201).json(rows[0]);
+});
+
+app.post("/api/inventory/restocks", requireAdmin, async (req, res) => {
+  const medicineId = String(req.body.medicineId ?? "");
+  const quantity = Number(req.body.quantity);
+  const batchCode = String(req.body.batchCode ?? "").trim().slice(0, 80);
+  const expiryDate = String(req.body.expiryDate ?? "").trim();
+  if (!/^[0-9a-f-]{36}$/i.test(medicineId)) {
+    throw new HttpError(400, "Choose a valid medicine.");
+  }
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 4294967295) {
+    throw new HttpError(400, "Enter a whole quantity greater than zero.");
+  }
+  if (expiryDate && !validSqlDate(expiryDate)) {
+    throw new HttpError(400, "Enter a valid expiration date.");
+  }
+
+  const transactionId = randomUUID();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [medicines] = await connection.execute(
+      "SELECT id, name, stock_quantity FROM medicines WHERE id = ? FOR UPDATE",
+      [medicineId]
+    );
+    if (!medicines[0]) throw new HttpError(404, "Medicine not found.");
+
+    const stockBefore = Number(medicines[0].stock_quantity);
+    const stockAfter = stockBefore + quantity;
+    if (stockAfter > 4294967295) throw new HttpError(400, "The resulting stock quantity is too large.");
+    await connection.execute(
+      "UPDATE medicines SET stock_quantity = ?, availability = 'available' WHERE id = ?",
+      [stockAfter, medicineId]
+    );
+    await connection.execute(
+      `INSERT INTO inventory_transactions (id, transaction_type, created_by)
+       VALUES (?, 'restock', ?)`,
+      [transactionId, req.user.id]
+    );
+    await connection.execute(
+      `INSERT INTO inventory_transaction_items
+        (transaction_id, medicine_id, medicine_name, quantity, stock_before, stock_after)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [transactionId, medicineId, medicines[0].name, quantity, stockBefore, stockAfter]
+    );
+    const batchId = randomUUID();
+    await connection.execute(
+      `INSERT INTO medicine_batches
+        (id, medicine_id, batch_code, expiry_date, quantity, received_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [batchId, medicineId, batchCode, expiryDate || null, quantity, req.user.id]
+    );
+    const [itemRows] = await connection.execute(
+      "SELECT id FROM inventory_transaction_items WHERE transaction_id = ?",
+      [transactionId]
+    );
+    if (itemRows[0]) {
+      await connection.execute(
+        `INSERT INTO inventory_transaction_batches
+          (transaction_item_id, batch_id, batch_code, expiry_date, quantity)
+         VALUES (?, ?, ?, ?, ?)`,
+        [itemRows[0].id, batchId, batchCode, expiryDate || null, quantity]
+      );
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
+  const [rows] = await pool.execute(
+    `SELECT t.id, t.receipt_number, t.transaction_type, t.created_at,
+            p.username AS staff_name, i.medicine_name, i.quantity,
+            i.stock_before, i.stock_after
+     FROM inventory_transactions t
+     JOIN inventory_transaction_items i ON i.transaction_id = t.id
+     JOIN profiles p ON p.id = t.created_by
+     WHERE t.id = ?
+     LIMIT 1`,
+    [transactionId]
+  );
+  res.status(201).json(rows[0]);
 });
 
 app.delete("/api/medicines/:id", requireAdmin, async (req, res) => {
@@ -554,7 +1250,7 @@ app.delete("/api/medicines/:id", requireAdmin, async (req, res) => {
 });
 
 async function deleteCatalogImage(path) {
-  const match = String(path ?? "").match(/^(services|medicines)\/([0-9a-f-]{36})$/i);
+  const match = String(path ?? "").match(/^(services|medicines|contact)\/([0-9a-f-]{36})$/i);
   if (match) {
     await pool.execute("DELETE FROM catalog_images WHERE category = ? AND id = ?", [match[1], match[2]]);
   }
@@ -590,7 +1286,7 @@ function localDateString() {
 
 app.get("/api/appointments", requireAuth, async (req, res) => {
   const [rows] = await pool.execute(
-    `SELECT id, client_id, owner_name, owner_phone, owner_email, pet_name, pet_type,
+    `SELECT id, client_id, owner_name, owner_phone, owner_email, pet_id, pet_name, pet_type,
             service_id, service_name, appointment_date, appointment_time, notes,
             status, admin_message, created_at
      FROM appointments ${req.user.role === "admin" ? "" : "WHERE client_id = ?"}
@@ -643,10 +1339,28 @@ app.patch("/api/appointments/:id/status", requireAdmin, async (req, res) => {
       ) {
         throw new HttpError(400, "Choose a different date or time before rescheduling.");
       }
+      const [conflicts] = await connection.execute(
+        `SELECT id
+         FROM appointments
+         WHERE appointment_date = ?
+           AND appointment_time = ?
+           AND status NOT IN ('Declined', 'Cancelled')
+           AND id <> ?
+         LIMIT 1
+         FOR UPDATE`,
+        [appointmentDate, appointmentTime, id]
+      );
+      if (conflicts.length > 0) {
+        throw new HttpError(
+          409,
+          "This date and time is already booked by another appointment. Choose a different date and time."
+        );
+      }
     }
     await connection.execute(
-      "UPDATE appointments SET status = ?, appointment_date = ?, appointment_time = ?, admin_message = ? WHERE id = ?",
+      "CALL sp_update_appointment_status(?, ?, ?, ?, ?)",
       [
+        id,
         status,
         appointmentDate,
         appointmentTime,
@@ -654,8 +1368,7 @@ app.patch("/api/appointments/:id/status", requireAdmin, async (req, res) => {
           ? "Your appointment request has been accepted."
           : status === "Declined"
             ? "This appointment request could not be accepted. Please contact the clinic to choose another time."
-            : "The clinic has rescheduled your visit to the date and time shown.",
-        id
+            : "The clinic has rescheduled your visit to the date and time shown."
       ]
     );
     await connection.commit();
@@ -758,14 +1471,39 @@ app.put("/api/appointments", requireAuth, async (req, res) => {
         throw new HttpError(403, "Only pending appointments can be edited by a client.");
       }
 
+      const clientId = existing?.client_id ?? (req.user.role === "admin" ? ownerClientId : req.user.id);
+      if (!/^[0-9a-f-]{36}$/i.test(clientId)) {
+        throw new HttpError(400, "An appointment must be linked to a client account.");
+      }
+      const petIdValue = String(appointment.pet_id ?? "").trim();
+      let petId = null;
+      let petName = String(appointment.pet_name ?? "").trim().slice(0, 120);
+      let petType = String(appointment.pet_type ?? "").trim().slice(0, 40);
+      if (petIdValue) {
+        if (!/^[0-9a-f-]{36}$/i.test(petIdValue)) {
+          throw new HttpError(400, "Choose a valid pet profile.");
+        }
+        const [petRows] = await connection.execute(
+          "SELECT id, name, species FROM pets WHERE id = ? AND owner_id = ?",
+          [petIdValue, clientId]
+        );
+        if (!petRows[0]) {
+          throw new HttpError(400, "Choose a pet profile owned by this client.");
+        }
+        petId = petRows[0].id;
+        petName = petRows[0].name;
+        petType = petRows[0].species;
+      }
+
       const common = [
         String(appointment.owner_name ?? "").trim().slice(0, 160),
         String(appointment.owner_phone ?? "").trim().slice(0, 40),
         req.user.role === "admin"
           ? normalize(appointment.owner_email).slice(0, 254)
           : req.user.email,
-        String(appointment.pet_name ?? "").trim().slice(0, 120),
-        String(appointment.pet_type ?? "").trim().slice(0, 40),
+        petId,
+        petName,
+        petType,
         serviceId,
         serviceRows[0].title,
         date,
@@ -774,31 +1512,18 @@ app.put("/api/appointments", requireAuth, async (req, res) => {
       ];
 
       if (existing) {
-        if (req.user.role === "admin") {
-          await connection.execute(
-            `UPDATE appointments SET owner_name = ?, owner_phone = ?, owner_email = ?,
-             pet_name = ?, pet_type = ?, service_id = ?, service_name = ?, appointment_date = ?,
-             appointment_time = ?, notes = ? WHERE id = ?`,
-            [...common, id]
-          );
-        } else {
-          await connection.execute(
-            `UPDATE appointments SET owner_name = ?, owner_phone = ?, owner_email = ?,
-             pet_name = ?, pet_type = ?, service_id = ?, service_name = ?, appointment_date = ?,
-             appointment_time = ?, notes = ? WHERE id = ?`,
-            [...common, id]
-          );
-        }
+        await connection.execute(
+          `UPDATE appointments SET owner_name = ?, owner_phone = ?, owner_email = ?, pet_id = ?,
+           pet_name = ?, pet_type = ?, service_id = ?, service_name = ?, appointment_date = ?,
+           appointment_time = ?, notes = ? WHERE id = ?`,
+          [...common, id]
+        );
       } else {
-        const clientId = req.user.role === "admin" ? ownerClientId : req.user.id;
-        if (!/^[0-9a-f-]{36}$/i.test(clientId)) {
-          throw new HttpError(400, "An appointment must be linked to a client account.");
-        }
         await connection.execute(
           `INSERT INTO appointments
-           (id, client_id, owner_name, owner_phone, owner_email, pet_name, pet_type,
+           (id, client_id, owner_name, owner_phone, owner_email, pet_id, pet_name, pet_type,
             service_id, service_name, appointment_date, appointment_time, notes, status, admin_message, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             id,
             clientId,
@@ -813,6 +1538,9 @@ app.put("/api/appointments", requireAuth, async (req, res) => {
     await connection.commit();
   } catch (error) {
     await connection.rollback();
+    if (error.code === "ER_SIGNAL_EXCEPTION") {
+      throw new HttpError(409, "This date and time has already been requested. Please choose a different date and time.");
+    }
     throw error;
   } finally {
     connection.release();
@@ -820,8 +1548,17 @@ app.put("/api/appointments", requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete("/api/appointments/:id", requireAdmin, async (req, res) => {
-  const [result] = await pool.execute("DELETE FROM appointments WHERE id = ?", [req.params.id]);
+app.delete("/api/appointments/:id", requireAuth, async (req, res) => {
+  const id = String(req.params.id ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new HttpError(400, "Enter a valid appointment ID.");
+  const [result] = req.user.role === "admin"
+    ? await pool.execute("DELETE FROM appointments WHERE id = ?", [id])
+    : await pool.execute(
+      `DELETE FROM appointments
+       WHERE id = ? AND client_id = ?
+         AND status IN ('Cancelled', 'Accepted', 'Rescheduled', 'Declined')`,
+      [id, req.user.id]
+    );
   if (!result.affectedRows) throw new HttpError(404, "Appointment not found.");
   res.json({ ok: true });
 });

@@ -17,6 +17,7 @@ function CatalogImageInput({ id, label, file, onChange }) {
   useEffect(() => {
     if (!file) {
       setPreviewUrl("");
+      if (inputRef.current) inputRef.current.value = "";
       return undefined;
     }
 

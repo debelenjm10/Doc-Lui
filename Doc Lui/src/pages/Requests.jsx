@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import cat from "../../assets/cat.jpg";
 import dog from "../../assets/dog.jpg";
 import {
@@ -34,7 +34,18 @@ function appointmentTimeMinutes(value) {
   return hours * 60 + Number(match[2]);
 }
 
+function formatRequestTimestamp(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short"
+  }).format(date);
+}
+
 function Requests() {
+  const [searchParams] = useSearchParams();
+  const focusedAppointmentId = searchParams.get("appointment") || decodeURIComponent(String(window.location.hash ?? "").slice(1));
   const access = readAccess();
   const [initialState] = useState(loadRequests);
   const [appointments, setAppointments] = useState(initialState.appointments);
@@ -59,6 +70,21 @@ function Requests() {
       .then(setAppointments)
       .catch(saveError => setError(saveError.message));
   }, []);
+
+  useEffect(() => {
+    if (!focusedAppointmentId) return;
+    setStatusFilter("All");
+    setSearchTerm("");
+  }, [focusedAppointmentId]);
+
+  useEffect(() => {
+    if (!focusedAppointmentId || appointments.length === 0) return;
+    const frame = window.requestAnimationFrame(() => {
+      const card = document.getElementById(`request-${focusedAppointmentId}`);
+      card?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [appointments, focusedAppointmentId]);
 
   useEffect(() => {
     const dialog = cancelDialogRef.current;
@@ -186,7 +212,7 @@ function Requests() {
   };
 
   const deleteAppointment = async () => {
-    if (!isAdmin || !pendingDelete || deleting) return;
+    if (!pendingDelete || deleting) return;
     const id = pendingDelete.id;
     setDeleting(true);
     setDeleteError("");
@@ -304,17 +330,21 @@ function Requests() {
           const petType = String(appointment.petType ?? "").trim().toLowerCase();
           const petImage = petType === "cat" ? cat : petType === "dog" ? dog : null;
           const status = appointment.status || "Pending";
+          const requestedAt = formatRequestTimestamp(appointment.createdAt);
           const canAdminReschedule = ["Pending", "Accepted", "Rescheduled"].includes(status);
           const canClientCancel = !isAdmin
             && status === "Pending"
             && appointment.appointmentDate >= todayString();
+          const canClientDelete = !isAdmin
+            && ["Cancelled", "Accepted", "Rescheduled", "Declined"].includes(status);
           const rescheduleSlot = rescheduleTimes[appointment.id] ?? {
             date: appointment.appointmentDate,
             time: appointment.appointmentTime
           };
           return (
             <article
-              className="request-card overflow-hidden rounded-2xl border soft-shadow"
+              id={`request-${appointment.id}`}
+              className={`request-card overflow-hidden rounded-2xl border soft-shadow${focusedAppointmentId === appointment.id ? " request-card-focused" : ""}`}
               key={appointment.id}
             >
               <div className="grid sm:grid-cols-[120px_minmax(0,1fr)]">
@@ -342,6 +372,7 @@ function Requests() {
                     <p><strong>Pet:</strong> {appointment.petName}</p>
                     <p><strong>Pet type:</strong> {appointment.petType}</p>
                     <p>{appointment.appointmentDate} at {appointment.appointmentTime}</p>
+                    {requestedAt && <p><strong>Requested on:</strong> {requestedAt}</p>}
                     {isAdmin && <p><strong>Email:</strong> {appointment.email}</p>}
                     {appointment.notes && (
                       <p className="request-notes mt-2 rounded-lg px-3 py-2 leading-5">
@@ -434,26 +465,42 @@ function Requests() {
                       )}
                     </div>
                   ) : (
-                    appointment.status === "Pending" || !appointment.status ? (
-                      <div className="mt-4 flex flex-wrap gap-2">
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      {(appointment.status === "Pending" || !appointment.status) && (
                         <Link
                           className="request-edit rounded-lg border px-3 py-2 text-xs font-bold hover:border-green-500"
                           to={`/booking.html?edit=${encodeURIComponent(appointment.id)}`}
                         >
                           Edit request
                         </Link>
-                        {canClientCancel && (
-                          <button
-                            className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
-                            type="button"
-                            disabled={cancellingAppointmentId === appointment.id}
-                            onClick={() => openCancelConfirmation(appointment)}
-                          >
-                            {cancellingAppointmentId === appointment.id ? "Cancelling..." : "Cancel request"}
-                          </button>
-                        )}
-                      </div>
-                    ) : null
+                      )}
+                      {canClientCancel && (
+                        <button
+                          className="request-decline rounded-lg px-3 py-2 text-xs font-bold"
+                          type="button"
+                          disabled={cancellingAppointmentId === appointment.id}
+                          onClick={() => openCancelConfirmation(appointment)}
+                        >
+                          {cancellingAppointmentId === appointment.id ? "Cancelling..." : "Cancel request"}
+                        </button>
+                      )}
+                      {canClientDelete && (
+                        <button
+                          className="request-delete rounded-lg px-3 py-2 text-xs font-bold"
+                          type="button"
+                          aria-label={`Delete appointment request for ${appointment.petName || "this pet"}`}
+                          onClick={() => {
+                            setDeleteError("");
+                            setPendingDelete(appointment);
+                          }}
+                        >
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 13h12l1-13M9 7V4h6v3" />
+                          </svg>
+                          Delete request
+                        </button>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

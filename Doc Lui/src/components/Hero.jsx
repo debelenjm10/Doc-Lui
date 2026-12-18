@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { readAccess } from "../access";
 import cat from "../../assets/cat.jpg";
 import dog from "../../assets/dog.jpg";
 import logo from "../../assets/logo.jpg";
@@ -12,7 +13,9 @@ const slides = [
 
 function Hero() {
   const [current, setCurrent] = useState(0);
+  const location = useLocation();
   const slide = slides[current];
+  const isAdmin = readAccess()?.role === "admin";
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -28,10 +31,17 @@ function Hero() {
   return (
     <section className="hero-section" id="home">
       <div className="hero-copy">
-        <span className="eyebrow">Compassionate care for every companion</span>
         <h1>Healthy pets.<br /><span>Happy families.</span></h1>
         <p>Trusted veterinary care, surgery, diagnostics, and grooming for your beloved companions.</p>
-        <Link className="primary-button" to="/booking.html">Book a Visit</Link>
+        {!isAdmin && (
+          <Link
+            className="primary-button"
+            to="/booking.html"
+            state={{ backgroundLocation: location }}
+          >
+            Book a Visit
+          </Link>
+        )}
 
         <div className="carousel-controls">
           <button type="button" onClick={() => move(-1)} aria-label="Previous slide">←</button>

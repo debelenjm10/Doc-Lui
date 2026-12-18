@@ -14,6 +14,7 @@ const serviceImages = {
 
 function imageForService(service) {
   const imagePath = service.image_path ?? "";
+  if (imagePath === "none") return "";
   if (isUploadedCatalogImage(imagePath)) return getCatalogImageUrl(imagePath);
   if (/^https?:\/\//i.test(imagePath)) return imagePath;
   const fileName = imagePath.split(/[\\/]/).pop()?.toLowerCase();
@@ -32,6 +33,7 @@ function mapService(service) {
     title: service.title,
     category: service.category ?? "",
     description: service.description ?? "",
+    image_path: service.image_path ?? "",
     is_active: Boolean(service.is_active),
     display_order: service.display_order ?? 0,
     image: imageForService(service)
@@ -73,6 +75,19 @@ export async function updateServiceAvailability(id, isActive) {
   const data = await apiRequest(`/services/${encodeURIComponent(id)}/availability`, {
     method: "PATCH",
     body: { is_active: isActive }
+  });
+  return mapService(data);
+}
+
+export async function updateService(id, service) {
+  const data = await apiRequest(`/services/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: {
+      title: service.title.trim(),
+      category: service.category.trim(),
+      description: service.description.trim(),
+      image_path: service.image_path ?? ""
+    }
   });
   return mapService(data);
 }

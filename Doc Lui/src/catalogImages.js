@@ -7,11 +7,11 @@ const imageExtensions = {
   "image/png": "png",
   "image/webp": "webp"
 };
-const uploadedImagePath = /^(services|medicines)\/[0-9a-f-]{36}$/i;
+const uploadedImagePath = /^(services|medicines|contact)\/[0-9a-f-]{36}$/i;
 
 export async function uploadCatalogImage(file, category) {
   if (!file) return "";
-  if (!["services", "medicines"].includes(category)) {
+  if (!["services", "medicines", "contact"].includes(category)) {
     throw new Error("Invalid catalog image category.");
   }
   if (!imageExtensions[file.type] || file.size > 5 * 1024 * 1024) {

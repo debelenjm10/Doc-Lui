@@ -27,7 +27,18 @@ function Header({ logo }) {
       }
     };
     window.addEventListener("doc-lui-access-changed", syncAccess);
-    return () => window.removeEventListener("doc-lui-access-changed", syncAccess);
+    const openProfile = () => setProfileOpen(true);
+    const openLogout = () => {
+      setLogoutError("");
+      setLogoutOpen(true);
+    };
+    window.addEventListener("doc-lui-open-profile", openProfile);
+    window.addEventListener("doc-lui-open-logout", openLogout);
+    return () => {
+      window.removeEventListener("doc-lui-access-changed", syncAccess);
+      window.removeEventListener("doc-lui-open-profile", openProfile);
+      window.removeEventListener("doc-lui-open-logout", openLogout);
+    };
   }, []);
 
   useEffect(() => {
@@ -114,7 +125,7 @@ function Header({ logo }) {
   };
 
   return (
-    <header className={`site-header${pathname === "/login.html" || loginOpen ? " site-header-login" : ""}`}>
+    <header className={`site-header${pathname === "/login.html" || loginOpen ? " site-header-login" : ""}${access?.role === "admin" ? " site-header-admin" : ""}`}>
       <nav className="nav-container" aria-label="Main navigation">
         <Link className="brand" to="/#home">
           <img src={logo} alt="Doc Lui Veterinary Clinic logo" />
@@ -124,35 +135,40 @@ function Header({ logo }) {
           </span>
         </Link>
 
-        <div className="top-nav" aria-label="Site sections">
-          <Link className={activeSection === "home" ? "active" : ""} to="/#home" aria-current={activeSection === "home" ? "location" : undefined}>Home</Link>
-          <Link className={activeSection === "services" ? "active" : ""} to="/#services" aria-current={activeSection === "services" ? "location" : undefined}>Services</Link>
-          <Link className={activeSection === "medicines" ? "active" : ""} to="/#medicines" aria-current={activeSection === "medicines" ? "location" : undefined}>Medicines</Link>
-          <Link className={activeSection === "contact" ? "active" : ""} to="/#contact" aria-current={activeSection === "contact" ? "location" : undefined}>Contact</Link>
-        </div>
+        {access?.role !== "admin" && (
+          <div className="top-nav" aria-label="Site sections">
+            <Link className={activeSection === "home" ? "active" : ""} to="/#home" aria-current={activeSection === "home" ? "location" : undefined}>Home</Link>
+            <Link className={activeSection === "services" ? "active" : ""} to="/#services" aria-current={activeSection === "services" ? "location" : undefined}>Services</Link>
+            <Link className={activeSection === "medicines" ? "active" : ""} to="/#medicines" aria-current={activeSection === "medicines" ? "location" : undefined}>Medicines</Link>
+            <Link className={activeSection === "contact" ? "active" : ""} to="/#contact" aria-current={activeSection === "contact" ? "location" : undefined}>Contact</Link>
+          </div>
+        )}
 
         <div className="nav-actions">
-          <button
-            className="theme-toggle"
-            type="button"
-            onClick={toggleTheme}
-            aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-            aria-pressed={darkMode}
-            title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-          >
-            {darkMode ? (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
-              </svg>
-            )}
-          </button>
+          {access?.role !== "admin" && (
+            <button
+              className="theme-toggle"
+              type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              aria-pressed={darkMode}
+              title={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+            >
+              {darkMode ? (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
+                </svg>
+              )}
+            </button>
+          )}
           {(pathname !== "/login.html" || access) && (
             access ? (
+              access.role === "admin" ? null : (
               <button
                 className="menu-button"
                 type="button"
@@ -163,6 +179,7 @@ function Header({ logo }) {
               >
                 {menuOpen ? "×" : "☰"}
               </button>
+              )
             ) : (
               <button
                 className="nav-auth-button"
@@ -194,6 +211,30 @@ function Header({ logo }) {
             </svg>
             <span>Profile</span>
           </button>
+          {access.role === "admin" && (
+            <>
+              <Link className="account-menu-item" to="/admin/pets.html">
+                <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5" />
+                  <path d="M5 20a7 7 0 0 1 14 0" />
+                </svg>
+                <span>Pet records</span>
+              </Link>
+              <Link className="account-menu-item" to="/admin/calendar.html">
+                <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <rect x="3" y="5" width="18" height="16" rx="2" />
+                  <path d="M7 3v4M17 3v4M3 10h18" />
+                </svg>
+                <span>Appointment calendar</span>
+              </Link>
+              <Link className="account-menu-item" to="/inventory.html">
+                <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                  <path d="M4 7h16M6 7v12h12V7M9 7V4h6v3M9 11h6m-6 4h6" />
+                </svg>
+                <span>Inventory & dispensing</span>
+              </Link>
+            </>
+          )}
           <Link className="account-menu-item" to="/requests.html">
             <svg className="account-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <rect x="5" y="4" width="14" height="17" rx="2" />

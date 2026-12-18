@@ -13,12 +13,38 @@ export async function updateMedicineAvailability(id, availability) {
   });
 }
 
-export async function createMedicine({ name, purpose, imageFile }) {
+export function fetchMedicineBatches(id) {
+  return apiRequest(`/medicines/${encodeURIComponent(id)}/batches`);
+}
+
+export function updateMedicineBatch(medicineId, batchId, { batchCode, expiryDate }) {
+  return apiRequest(
+    `/medicines/${encodeURIComponent(medicineId)}/batches/${encodeURIComponent(batchId)}`,
+    {
+      method: "PATCH",
+      body: { batch_code: batchCode.trim(), expiry_date: expiryDate }
+    }
+  );
+}
+
+export async function updateMedicine(id, medicine) {
+  return apiRequest(`/medicines/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: {
+      name: medicine.name.trim(),
+      purpose: medicine.purpose.trim(),
+      item_type: medicine.item_type ?? "medicine",
+      image_path: medicine.image_path ?? ""
+    }
+  });
+}
+
+export async function createMedicine({ name, purpose, item_type = "medicine", imageFile }) {
   const imagePath = await uploadCatalogImage(imageFile, "medicines");
   try {
     return await apiRequest("/medicines", {
       method: "POST",
-      body: { name: name.trim(), purpose: purpose.trim(), image_path: imagePath }
+      body: { name: name.trim(), purpose: purpose.trim(), item_type, image_path: imagePath }
     });
   } catch (saveError) {
     if (imagePath) {

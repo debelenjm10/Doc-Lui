@@ -3,7 +3,8 @@ import { Link, useLocation } from "react-router-dom";
 import { readAccess } from "../access";
 import CatalogDeleteDialog from "../components/CatalogDeleteDialog";
 import CatalogImageInput from "../components/CatalogImageInput";
-import { createService, deleteService, fetchServices, updateServiceAvailability } from "../services";
+import { getCatalogImageUrl, removeCatalogImage, uploadCatalogImage } from "../catalogImages";
+import { createService, deleteService, fetchServices, updateServiceAvailability, updateService } from "../services";
 
 function Services() {
   const [services, setServices] = useState([]);
@@ -18,9 +19,22 @@ function Services() {
   const [showAddForm, setShowAddForm] = useState(false);
   const [newService, setNewService] = useState({ title: "", category: "", description: "" });
   const [newServiceImage, setNewServiceImage] = useState(null);
+  const [editingService, setEditingService] = useState(null);
+  const [editingServiceImage, setEditingServiceImage] = useState(null);
+  const [removeEditingServiceImage, setRemoveEditingServiceImage] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editError, setEditError] = useState("");
   const [isAdmin, setIsAdmin] = useState(() => readAccess()?.role === "admin");
+  const editDialogRef = useRef(null);
   const sectionRef = useRef(null);
   const location = useLocation();
+
+  useEffect(() => {
+    const dialog = editDialogRef.current;
+    if (!dialog) return;
+    if (editingService && !dialog.open) dialog.showModal();
+    if (!editingService && dialog.open) dialog.close();
+  }, [editingService]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -143,6 +157,73 @@ function Services() {
       setDeleteError(`Unable to delete service: ${deleteError.message}`);
     } finally {
       setDeletingId("");
+    }
+  };
+
+  const beginEditService = service => {
+    setEditingServiceImage(null);
+    setRemoveEditingServiceImage(false);
+    setEditingService({
+      id: service.id,
+      title: service.title,
+      category: service.category,
+      description: service.description,
+      image_path: service.image_path ?? "",
+      image_preview: service.image ?? ""
+    });
+    setError("");
+    setNotice("");
+    setEditError("");
+  };
+
+  const cancelServiceEdit = () => {
+    if (savingEdit) return;
+    setEditingService(null);
+    setEditingServiceImage(null);
+    setRemoveEditingServiceImage(false);
+    setEditError("");
+  };
+
+  const saveServiceEdit = async event => {
+    event.preventDefault();
+    if (!editingService) return;
+    setSavingEdit(true);
+    setError("");
+    setNotice("");
+    setEditError("");
+    try {
+      const oldImagePath = editingService.image_path;
+      let nextImagePath = removeEditingServiceImage ? "none" : oldImagePath;
+      if (editingServiceImage) {
+        nextImagePath = await uploadCatalogImage(editingServiceImage, "services");
+      }
+      let saved;
+      try {
+        saved = await updateService(editingService.id, {
+          ...editingService,
+          image_path: nextImagePath
+        });
+      } catch (saveError) {
+        if (nextImagePath !== oldImagePath) {
+          await removeCatalogImage(nextImagePath).catch(() => {});
+        }
+        throw saveError;
+      }
+      if (oldImagePath && oldImagePath !== nextImagePath) {
+        await removeCatalogImage(oldImagePath).catch(() => {});
+      }
+      setServices(current => current.map(item => item.id === saved.id
+        ? { ...item, ...saved }
+        : item
+      ));
+      setEditingService(null);
+      setEditingServiceImage(null);
+      setRemoveEditingServiceImage(false);
+      setNotice(`${saved.title} updated.`);
+    } catch (saveError) {
+      setEditError(`Unable to update service: ${saveError.message}`);
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -270,6 +351,13 @@ function Services() {
                     {savingId === service.id && <span className="availability-saving" role="status">Saving...</span>}
                   </div>
                   <button
+                    className="catalog-edit-button mt-3"
+                    type="button"
+                    onClick={() => beginEditService(service)}
+                  >
+                    Edit service
+                  </button>
+                  <button
                     className="catalog-delete-button mt-3"
                     type="button"
                     disabled={deletingId === service.id || savingId === service.id}
@@ -307,6 +395,90 @@ function Services() {
           </p>
         )}
       </div>
+      <dialog
+        className="catalog-edit-dialog"
+        ref={editDialogRef}
+        aria-labelledby="service-edit-dialog-title"
+        onCancel={event => {
+          event.preventDefault();
+          cancelServiceEdit();
+        }}
+        onClick={event => {
+          if (event.target === event.currentTarget) cancelServiceEdit();
+        }}
+      >
+        {editingService && (
+          <>
+            <div className="catalog-edit-dialog-heading">
+              <div>
+                <p>Edit service</p>
+                <h2 id="service-edit-dialog-title">{editingService.title}</h2>
+              </div>
+              <button
+                className="catalog-edit-dialog-close"
+                type="button"
+                aria-label="Close service editor"
+                onClick={cancelServiceEdit}
+                disabled={savingEdit}
+              >
+                ×
+              </button>
+            </div>
+            <form className="catalog-edit-form" onSubmit={saveServiceEdit}>
+              {editError && <p className="medicines-error catalog-edit-wide rounded-xl px-3 py-2" role="alert">{editError}</p>}
+              <label>
+                Service name
+                <input
+                  required
+                  maxLength={120}
+                  value={editingService.title}
+                  onChange={event => setEditingService(current => ({ ...current, title: event.target.value }))}
+                />
+              </label>
+              <label>
+                Category
+                <input
+                  required
+                  maxLength={80}
+                  value={editingService.category}
+                  onChange={event => setEditingService(current => ({ ...current, category: event.target.value }))}
+                />
+              </label>
+              <label className="catalog-edit-wide">
+                Description
+                <textarea
+                  required
+                  rows={3}
+                  maxLength={1000}
+                  value={editingService.description}
+                  onChange={event => setEditingService(current => ({ ...current, description: event.target.value }))}
+                />
+              </label>
+              <div className="catalog-edit-wide catalog-edit-image">
+                {!editingServiceImage && !removeEditingServiceImage && (editingService.image_preview || editingService.image_path) && (
+                  <div className="catalog-image-preview">
+                    <img src={editingService.image_preview || getCatalogImageUrl(editingService.image_path)} alt={`Current image for ${editingService.title}`} />
+                    <button type="button" onClick={() => setRemoveEditingServiceImage(true)}>Remove current image</button>
+                  </div>
+                )}
+                {removeEditingServiceImage && (
+                  <p className="catalog-image-help">The current image will be removed when you save.</p>
+                )}
+                <CatalogImageInput
+                  id={`edit-service-image-${editingService.id}`}
+                  label="Replace service image"
+                  file={editingServiceImage}
+                  onChange={setEditingServiceImage}
+                />
+              </div>
+              <div className="catalog-edit-actions catalog-edit-wide">
+                <button type="button" className="admin-secondary-button" onClick={cancelServiceEdit} disabled={savingEdit}>Cancel</button>
+                <button type="submit" className="catalog-submit-button" disabled={savingEdit}>{savingEdit ? "Saving..." : "Save changes"}</button>
+              </div>
+            </form>
+          </>
+        )}
+      </dialog>
       <CatalogDeleteDialog
         open={Boolean(pendingDelete)}
         itemType="service"

@@ -8,6 +8,11 @@ import Contact from "./pages/Contact";
 import Requests from "./pages/Requests";
 import Services from "./pages/Services";
 import Medicines from "./pages/Medicines";
+import Inventory from "./pages/Inventory";
+import Pets from "./pages/Pets";
+import AdminCalendar from "./pages/AdminCalendar";
+import AdminContent from "./pages/AdminContent";
+import AdminLayout from "./components/AdminLayout";
 import Login from "./pages/Login";
 import ResetPassword from "./pages/ResetPassword";
 import PageSkeleton from "./components/PageSkeleton";
@@ -16,6 +21,7 @@ import logo from "../assets/logo.jpg";
 
 function App() {
   const [loading, setLoading] = useState(true);
+  const [access, setAccess] = useState(() => readAccess());
   const location = useLocation();
   const { pathname, hash, state } = location;
   const navigate = useNavigate();
@@ -26,6 +32,16 @@ function App() {
   useEffect(() => {
     const savedTheme = localStorage.getItem("docLuiTheme");
     document.documentElement.classList.toggle("dark", savedTheme === "dark");
+  }, []);
+
+  useEffect(() => {
+    const syncAccess = () => setAccess(readAccess());
+    window.addEventListener("doc-lui-access-changed", syncAccess);
+    window.addEventListener("storage", syncAccess);
+    return () => {
+      window.removeEventListener("doc-lui-access-changed", syncAccess);
+      window.removeEventListener("storage", syncAccess);
+    };
   }, []);
 
   useEffect(() => {
@@ -46,6 +62,10 @@ function App() {
       "/medicines.html": "Doc Lui Veterinary Clinic",
       "/booking.html": "Book a Visit | Doc Lui",
       "/requests.html": "Appointment Requests | Doc Lui",
+      "/inventory.html": "Inventory & Dispensing | Doc Lui",
+      "/admin/pets.html": "Pet Records | Doc Lui",
+      "/admin/calendar.html": "Appointment Calendar | Doc Lui",
+      "/admin/content.html": "Website Content | Doc Lui",
       "/contact.html": "Contact | Doc Lui",
       "/login.html": "Choose a Portal | Doc Lui"
     };
@@ -71,23 +91,48 @@ function App() {
   }, [pathname, hash, backgroundLocation]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${access?.role === "admin" ? " app-shell-admin" : ""}`}>
       {loading && !backgroundLocation && (
         <PageSkeleton pathname={pathname} />
       )}
       <Header logo={logo} />
-      <Routes location={backgroundLocation || location}>
-        <Route path="/" element={<Home />} />
-        <Route path="/index.html" element={<Home />} />
-        <Route path="/services.html" element={<Navigate to="/#services" replace />} />
-        <Route path="/medicines.html" element={<Navigate to="/#medicines" replace />} />
-        <Route path="/booking.html" element={<ClientPortal><Booking /></ClientPortal>} />
-        <Route path="/requests.html" element={<Requests />} />
-        <Route path="/contact.html" element={<Navigate to="/#contact" replace />} />
-        <Route path="/login.html" element={<Login />} />
-        <Route path="/reset-password.html" element={<ResetPassword />} />
-        <Route path="*" element={<Home />} />
-      </Routes>
+      {access?.role === "admin" ? (
+        <AdminLayout logo={logo}>
+          <Routes location={backgroundLocation || location}>
+            <Route path="/" element={<Home />} />
+            <Route path="/index.html" element={<Home />} />
+            <Route path="/services.html" element={<Navigate to="/#services" replace />} />
+            <Route path="/medicines.html" element={<Navigate to="/#medicines" replace />} />
+            <Route path="/booking.html" element={<Navigate to="/requests.html" replace />} />
+            <Route path="/requests.html" element={<Requests />} />
+            <Route path="/inventory.html" element={<Inventory />} />
+            <Route path="/admin/pets.html" element={<Pets />} />
+            <Route path="/admin/calendar.html" element={<AdminCalendar />} />
+            <Route path="/admin/content.html" element={<AdminContent />} />
+            <Route path="/contact.html" element={<Navigate to="/#contact" replace />} />
+            <Route path="/login.html" element={<Navigate to="/" replace />} />
+            <Route path="/reset-password.html" element={<ResetPassword />} />
+            <Route path="*" element={<Home />} />
+          </Routes>
+        </AdminLayout>
+      ) : (
+        <Routes location={backgroundLocation || location}>
+          <Route path="/" element={<Home />} />
+          <Route path="/index.html" element={<Home />} />
+          <Route path="/services.html" element={<Navigate to="/#services" replace />} />
+          <Route path="/medicines.html" element={<Navigate to="/#medicines" replace />} />
+          <Route path="/booking.html" element={<ClientPortal><Booking /></ClientPortal>} />
+          <Route path="/requests.html" element={<Requests />} />
+          <Route path="/inventory.html" element={<Navigate to="/login.html" replace />} />
+          <Route path="/admin/pets.html" element={<Navigate to="/login.html" replace />} />
+          <Route path="/admin/calendar.html" element={<Navigate to="/login.html" replace />} />
+          <Route path="/admin/content.html" element={<Navigate to="/login.html" replace />} />
+          <Route path="/contact.html" element={<Navigate to="/#contact" replace />} />
+          <Route path="/login.html" element={<Login />} />
+          <Route path="/reset-password.html" element={<ResetPassword />} />
+          <Route path="*" element={<Home />} />
+        </Routes>
+      )}
       {backgroundLocation && (
         <Routes>
           <Route
@@ -141,6 +186,20 @@ function ClientPortal({ children }) {
   const access = readAccess();
   if (access?.role === "client") return children;
   return <Navigate to={access?.role === "admin" ? "/requests.html" : "/login.html"} replace />;
+}
+
+function AdminPortal({ children }) {
+  const access = readAccess();
+  if (access?.role === "admin") return children;
+  return <Navigate to={access?.role === "client" ? "/requests.html" : "/login.html"} replace />;
+}
+
+function AdminRequestsGate() {
+  const access = readAccess();
+  if (access?.role === "admin") {
+    return <AdminLayout logo={logo}><Requests /></AdminLayout>;
+  }
+  return <Requests />;
 }
 
 export default App;

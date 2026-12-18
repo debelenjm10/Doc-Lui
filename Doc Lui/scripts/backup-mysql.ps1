@@ -5,6 +5,16 @@ $backupDirectory = Join-Path $projectRoot "backups\mysql"
 $database = if ($env:MYSQL_DATABASE) { $env:MYSQL_DATABASE } else { "doc_lui" }
 $loginPath = if ($env:MYSQL_BACKUP_LOGIN_PATH) { $env:MYSQL_BACKUP_LOGIN_PATH } else { "doc-lui-backup" }
 $mysqldump = Get-Command mysqldump -ErrorAction SilentlyContinue
+if (-not $mysqldump) {
+  $mysqldumpCandidates = @(
+    "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysqldump.exe",
+    "C:\Program Files\MySQL\MySQL Workbench 8.0\mysqldump.exe"
+  )
+  $mysqldumpPath = $mysqldumpCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+  if ($mysqldumpPath) {
+    $mysqldump = Get-Item -LiteralPath $mysqldumpPath
+  }
+}
 
 if (-not $mysqldump) {
   throw "mysqldump was not found. Add the MySQL Server bin directory to PATH."
@@ -15,7 +25,7 @@ $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $backupFile = Join-Path $backupDirectory "doc-lui-$timestamp.sql"
 $temporaryFile = "$backupFile.partial"
 
-& $mysqldump.Source "--login-path=$loginPath" --single-transaction --routines --triggers --databases $database "--result-file=$temporaryFile"
+& $mysqldump.Source "--login-path=$loginPath" --single-transaction --routines --triggers --events --databases $database "--result-file=$temporaryFile"
 $dumpExitCode = $LASTEXITCODE
 if ($dumpExitCode -ne 0) {
   if (Test-Path -LiteralPath $temporaryFile) {
